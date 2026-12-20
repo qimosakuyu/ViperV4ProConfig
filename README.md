@@ -14,7 +14,7 @@
 
 ## 为什么单独发布一版？ / Why a Separate Release?
 
-1. **许可协议严格隔离**：主仓库 `RazerConfig` 为 MIT 协议；而 Viper V4 Pro Gen-3 协议源自 `Qiye-Theideamaker/ViperV4Pro-OpenConfig`（非商业 · 署名 · 同等条件共享）。单独成仓可严格遵守原作者协议，不污染主仓许可边界。
+1. **许可协议严格隔离**：主仓库 `RazerConfig` 现采用独立自定义非商用与实质二次开发协议（本衍生仓底层框架源自其早期 MIT 版本，见 `LICENSE.RazerConfig-MIT`）；而 Viper V4 Pro Gen-3 协议源自 `Qiye-Theideamaker/ViperV4Pro-OpenConfig`（非商业 · 禁止转载 · 署名）。单独成仓可完整保留原作者协议边界。
 2. **原生轻量体验**：纯 C Win32 x64 单文件（约 `239 KB`，零 .NET 运行时依赖），延续 `RazerConfig` 五页竞技布局（基础设置 / 高级传感器 / 按键 / 按键映射 / 帧同步）与中英文一键切换。
 3. **传感器寄存器隔离**：`0x00E5` / `0x00E6` 使用专属能力位 `DEV_SPI_GEN3_V4P`，屏蔽 PAW3950 专属命令（`13:48` / `13:4F` / `0B:86 op=0x10..0x12`），仅走已实证的 Focus Pro 50K Gen-3 `0B:86 op=1/2/3/4` 协议。
 
