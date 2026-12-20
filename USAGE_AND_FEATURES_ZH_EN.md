@@ -1,5 +1,5 @@
 # ViperV4ProConfig 毒蝰 V4 Pro 独立纯 C 轻量驱动
-# ViperV4ProConfig — Standalone Pure-C Win32 Driver for Razer Viper V4 Pro
+> ViperV4ProConfig — Standalone Pure-C Win32 Driver for Razer Viper V4 Pro
 
 ## 1. 仓库定位与硬件范围 / Overview & Hardware Scope
 

@@ -51,13 +51,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 
 本软件按“现状（AS IS）”提供，与 Razer Inc. 无任何隶属或授权关系，仅限个人非商业学习与自有硬件测试使用。刷写第三方固件或修改传感器寄存器存在设备异常或违反赛事/反作弊规则的风险，使用者须自行承担全部责任。
 
-<!-- BILINGUAL_GUIDE_LINK -->
 ## 中英使用说明与功能详解 / Bilingual Usage & Feature Guide
 
 - 完整功能开/关对比、专业术语说明、大白话解读及中英使用步骤，请查看：[USAGE_AND_FEATURES_ZH_EN.md](./USAGE_AND_FEATURES_ZH_EN.md)
 - Full Chinese/English feature breakdown (ON vs OFF, technical + plain language) and step-by-step usage guide: [USAGE_AND_FEATURES_ZH_EN.md](./USAGE_AND_FEATURES_ZH_EN.md)
-<!-- PRESET_PLAIN_GUIDE -->
-<!-- PRESET_ROLES_AND_16K_WHY -->
 ### 一眼看懂：哪档最强、哪档最省电、哪档最兼顾？ / At a Glance: Strongest vs Battery vs Balanced
 
 | 定位标签 / Role | 对应预设 / Preset | 一句话结论 / Why |
@@ -73,11 +70,5 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 - **想突破 16K 锁相上限怎么选**：直接选 **④ 自由异步裸感**，关闭锁相环并写入 `b6:0x53 = 0x01`，让传感器脱离 16K 锁相框自由运行（不虚标假 20K）。
 - **English**: Unlike Viper V3 Pro's continuous period counter (`07:42`), Viper V4 Pro (Focus Pro 50K Gen-3, PID `0x5A`) uses a power-of-2 divider (`b24:0x41`) locked to a 16K base clock (`0x10`=16K max `/1`, `0x11`=8K `/2`, `0x12`=4K `/4`, `0x13`=2K `/8`, `0x14`=1K `/16`). Writing an undefined value breaks PLL lock. Use **Preset 4 (Free Async Raw)** to uncap beyond 16K lock.
 
-## 四档一键手感预设速查（大白话版） / 4 One-Click Feel Presets
-
-- **① V4P 原厂柔稳**（死区 40 / 落地 02-20 / 8K 锁相）：原厂出厂味，最稳最省电，玻璃垫或桌子易震动不飘；缺点是微调起手略黏。
-- **② V3P 经典干脆**（死区 32 / 落地 02-02 / 关降档 / 8K 锁相）：去掉 V4 发黏感，最像毒蝰 V3 Pro 原厂干脆手感，续航接近原厂。
-- **③ 16K 极脆锁相（主力推荐）**（死区 0 / 落地 02-02 / 关降档 / 16K 锁相）：1 像素微调零阻力 + 芯片锁相天花板 16,000 FPS，跟枪最稳且起手最脆；代价是无线更费电。
-- **④ 自由异步裸感**（死区 0 / 落地 00-00 / 关降档 / 自由异步）：拆光全部平滑与锁相框，原始冲劲拉满；代价是重拍鼠标落地可能微跳，慢速跟枪均匀度略低于 16K 锁相。
 
 详细逐项对比（实际手感、适合游戏/垫子、背后 5 个寄存器参数、代价及中英双语步骤）见：[USAGE_AND_FEATURES_ZH_EN.md](./USAGE_AND_FEATURES_ZH_EN.md#5-四档一键手感预设彻底讲透不讲虚词全大白话--中英对照)
