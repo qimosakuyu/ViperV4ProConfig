@@ -762,6 +762,35 @@ static void handleControl(int id, int event) {
         if (offline) { maps(); return; }
         memset(&job, 0, sizeof job); job.before = state; begin(MAPPING); return;
     }
+    if (id >= 611 && id <= 614 && event == BN_CLICKED) {
+        static const int pDz[4]   = {2, 1, 0, 0};
+        static const int pLand[4] = {2, 1, 1, 0};
+        static const int pDown[4] = {0, 1, 1, 1};
+        static const int pFps[4]  = {0, 0, 4, 0};
+        static const int pFs[4]   = {1, 1, 2, 0};
+        int pi = id - 611;
+        if (!isDeviceEditable() || !state.spiGen3 || state.hook != 1) return;
+        rendering = 1;
+        if (ui(220)) choose(220, pDz[pi]);
+        if (ui(205)) choose(205, pLand[pi]);
+        if (ui(204)) choose(204, pDown[pi]);
+        if (ui(202)) choose(202, pFps[pi]);
+        if (ui(601)) choose(601, pFs[pi]);
+        rendering = 0;
+        marks[15] = 1; marks[5] = 1; marks[4] = 1; marks[2] = 1;
+        inputsChanged();
+        status(pi == 0 ? tr(L"Preset 1 loaded: V4P Stock Soft. Click Apply & Apply Frame Sync.", L"已载入「① V4P原厂柔稳」：点下方应用并点“应用并存板载”生效。") :
+               pi == 1 ? tr(L"Preset 2 loaded: V3P Classic Crisp. Click Apply & Apply Frame Sync.", L"已载入「② V3P经典干脆」：点下方应用并点“应用并存板载”生效。") :
+               pi == 2 ? tr(L"Preset 3 loaded: 16K Crisp Lock. Click Apply & Apply Frame Sync.", L"已载入「③ 16K极脆锁相」：点下方应用并点“应用并存板载”生效。") :
+                         tr(L"Preset 4 loaded: Free Async Raw. Click Apply & Apply Frame Sync.", L"已载入「④ 自由异步裸感」：点下方应用并点“应用并存板载”生效。"));
+        return;
+    }
+    if (id == 450 && event == BN_CLICKED) {
+        int fine = ui(450) && SendMessageW(ui(450), BM_GETCHECK, 0, 0) == BST_CHECKED;
+        status(fine ? tr(L"1-DPI fine step enabled (100..50000).", L"已开启 1-DPI 精调（滑块与输入均按 1 步进）。")
+                    : tr(L"50-DPI fast slider mode (typed integers still write exact 1-DPI).", L"滑块切回 50 快调（手动输入任意整数仍按 1-DPI 精准写入）。"));
+        return;
+    }
     if (id == 606 && event == BN_CLICKED) {
         if (!online || !state.spiAllowed || state.hook != 1 || (!state.fs.supported && !state.fs.uncertain)) return;
         if (offline) {
@@ -913,8 +942,17 @@ static LRESULT CALLBACK windowProc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_HSCROLL:
         if (!rendering && isDeviceEditable() && lp) {
             int id = GetDlgCtrlID((HWND)lp);
-            if ((id >= 400 && id < 405) || (id >= 410 && id < 415))
-                integerText(id + 20, (int)SendMessageW((HWND)lp, TBPOS, 0, 0));
+            if ((id >= 400 && id < 405) || (id >= 410 && id < 415)) {
+                int pos = (int)SendMessageW((HWND)lp, TBPOS, 0, 0);
+                int fine = ui(450) && SendMessageW(ui(450), BM_GETCHECK, 0, 0) == BST_CHECKED;
+                if (!fine) {
+                    int mx = currentMaxDpi();
+                    pos = ((pos + 25) / 50) * 50;
+                    if (pos < 100) pos = 100;
+                    if (pos > mx) pos = mx;
+                }
+                integerText(id + 20, pos);
+            }
         }
         return 0;
     case WM_NOTIFY:

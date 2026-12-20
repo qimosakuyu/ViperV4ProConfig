@@ -980,6 +980,18 @@ int main(void) {
             CHECK(!readSetting(2, &v) && !writeSetting(2, 1));
         }
     }
+        {
+        unsigned char sPrev[38], sGoal[38]; pid = 0x00E6; mockDpiStages = 1;
+        memset(stages, 0, sizeof stages); stages[0]=1; stages[1]=1; stages[2]=2;
+        stages[3]=1; stages[4]=3; stages[5]=0x20; stages[6]=3; stages[7]=0x20; stages[8]=1; stages[9]=0x90;
+        stages[10]=2; stages[11]=6; stages[12]=0x40; stages[13]=6; stages[14]=0x40; stages[15]=3; stages[16]=0x20;
+        CHECK(readStages(sPrev)); memcpy(sGoal, sPrev, 38);
+        sGoal[4]=(unsigned char)(813 >> 8); sGoal[5]=(unsigned char)(813 & 255); sGoal[6]=(unsigned char)(817 >> 8); sGoal[7]=(unsigned char)(817 & 255);
+        sGoal[11]=(unsigned char)(1601 >> 8); sGoal[12]=(unsigned char)(1601 & 255); sGoal[13]=(unsigned char)(1599 >> 8); sGoal[14]=(unsigned char)(1599 & 255);
+        CHECK(writeStages(sPrev, sGoal)); CHECK(readStages(sPrev));
+        CHECK(((sPrev[4]<<8)|sPrev[5])==813 && ((sPrev[6]<<8)|sPrev[7])==817);
+        CHECK(((sPrev[11]<<8)|sPrev[12])==1601 && ((sPrev[13]<<8)|sPrev[14])==1599);
+    }
     printf("PASS %d offline checks; transport is a mock, no HID.\n", sent);
     return 0;
 }

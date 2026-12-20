@@ -126,8 +126,10 @@ static void layoutBasic(void)
     LPCWSTR names[5] = {L"CPI 1", L"CPI 2", L"CPI 3", L"CPI 4", L"CPI 5"};
     layoutLabel(0, -1, layoutText(L"Polling rate", L"回报率"), 24, 119, 54, 11);
     layoutCombo(0, 200, 80, 116, 78);
-    layoutLabel(0, -1, layoutText(L"LOD", L"抬升距离"), 177, 119, 48, 11);
-    layoutCombo(0, 201, 228, 116, 148);
+    layoutLabel(0, -1, layoutText(L"LOD", L"抬升距离"), 165, 119, 44, 11);
+    layoutCombo(0, 201, 211, 116, 102);
+    layoutControl(0, 450, L"BUTTON", layoutText(L"1-DPI step", L"1-DPI 精调"),
+        BS_AUTOCHECKBOX | WS_TABSTOP, 0, 320, 118, 95, 13);
     layoutLabel(0, -1, layoutText(L"Lift-off", L"抬起"), 24, 141, 54, 11);
     layoutEdit(0, 210, 80, 138, 48, 0);
     layoutLabel(0, -1, layoutText(L"Landing", L"着陆"), 177, 141, 48, 11);
@@ -154,7 +156,7 @@ static void layoutAdvanced(void)
     const int ids[] = {202, 203, 204, 205, 206, 212};
     LPCWSTR en[] = {L"Sensor FPS", L"Motion Sync", L"CPI downshift",
         L"Landing smooth", L"Dynamic sensitivity", L"Sensitivity curve"};
-    LPCWSTR zh[] = {L"传感器帧率", L"动作同步", L"CPI 降档", L"落地平滑", L"动态灵敏度", L"灵敏度曲线"};
+    LPCWSTR zh[] = {L"独立传感器帧率", L"动作同步", L"CPI 静置降档", L"落地平滑(防跳)", L"动态灵敏度", L"灵敏度曲线"};
     int i;
     for (i = 0; i < 6; ++i) {
         int y = 121 + i * 26;
@@ -171,11 +173,11 @@ static void layoutAdvanced(void)
     layoutEdit(1, 208, 142, 300, 52, 0);
     layoutLabel(1, -1, layoutText(L"Low battery (%)", L"低电量阈值 (%)"), 30, 328, 105, 12);
     layoutEdit(1, 209, 142, 325, 52, 0);
-    layoutLabel(1, -1, layoutText(L"Rest deadzone", L"静止死区"), 30, 353, 82, 12);
+    layoutLabel(1, -1, layoutText(L"Rest deadzone", L"静止死区(防微抖)"), 30, 353, 82, 12);
     layoutCombo(1, 220, 114, 350, 96);
-    layoutLabel(1, -1, layoutText(L"Angle snapping", L"直线修正"), 225, 278, 96, 12);
+    layoutLabel(1, -1, layoutText(L"Angle snapping", L"直线修正(FPS关)"), 225, 278, 96, 12);
     layoutCombo(1, 213, 325, 275, 86);
-    layoutLabel(1, -1, layoutText(L"Prevent sleep", L"禁止传感器休眠"), 225, 303, 96, 12);
+    layoutLabel(1, -1, layoutText(L"Prevent sleep", L"禁休眠(零唤醒)"), 225, 303, 96, 12);
     layoutCombo(1, 214, 325, 300, 86);
     layoutLabel(1, -1, layoutText(L"Receiver LED", L"接收器灯效"), 225, 328, 96, 12);
     layoutCombo(1, 216, 325, 325, 86);
@@ -211,21 +213,27 @@ static void layoutMapping(void)
 
 static void layoutFrameSync(void)
 {
-    layoutControl(4, -1, L"BUTTON", layoutText(L"Hardware Frame Sync (v1.17.00+)", L"硬件帧同步（v1.17.00+）"),
-        BS_GROUPBOX, 0, 25, 118, 393, 128);
-    layoutLabel(4, 600, L"", 40, 134, 365, 22);
-    layoutLabel(4, -1, layoutText(L"Mode", L"同步模式"), 40, 163, 88, 12);
-    layoutCombo(4, 601, 134, 160, 268);
-    layoutLabel(4, -1, layoutText(L"Target lead (us)", L"目标提前量 (us)"), 40, 189, 88, 12);
-    layoutEdit(4, 602, 134, 186, 52, 0);
-    layoutLabel(4, -1, layoutText(L"P span (steps)", L"周期调节窗 (步)"), 220, 189, 116, 12);
-    layoutEdit(4, 603, 350, 186, 52, 0);
-    layoutButton(4, 604, layoutText(L"Apply Frame Sync", L"应用帧同步"), 40, 214, 112, 18);
-    layoutButton(4, 605, layoutText(L"Reset Stats / Fault", L"清零统计 / 故障"), 162, 214, 120, 18);
-    layoutButton(4, 606, layoutText(L"Refresh Telemetry", L"刷新遥测"), 292, 214, 110, 18);
-    layoutControl(4, -1, L"BUTTON", layoutText(L"Live Telemetry (0B:86 op=0x11)", L"实时锁相遥测（0B:86 op=0x11）"),
-        BS_GROUPBOX, 0, 25, 254, 393, 123);
-    layoutLabel(4, 607, L"", 40, 272, 365, 96);
+    layoutControl(4, -1, L"BUTTON", layoutText(L"V4 Pro Frame Sync & 16K Lock (Onboard Flash)", L"毒蝰 V4 Pro 帧同步与 16K 锁相（板载掉电保存）"),
+        BS_GROUPBOX, 0, 25, 116, 393, 116);
+    layoutLabel(4, 600, L"", 38, 130, 368, 22);
+    layoutLabel(4, -1, layoutText(L"Mode", L"锁相模式"), 38, 157, 74, 12);
+    layoutCombo(4, 601, 116, 154, 286);
+    layoutLabel(4, -1, layoutText(L"Lead (us)", L"提前量(V3P)"), 38, 181, 74, 12);
+    layoutEdit(4, 602, 116, 178, 48, 0);
+    layoutLabel(4, -1, layoutText(L"P span", L"窗口(V3P)"), 210, 181, 88, 12);
+    layoutEdit(4, 603, 304, 178, 48, 0);
+    layoutButton(4, 604, layoutText(L"Apply & Save Flash", L"应用并存板载"), 38, 203, 114, 19);
+    layoutButton(4, 605, layoutText(L"Reset to Stock", L"清除恢复原厂"), 162, 203, 114, 19);
+    layoutButton(4, 606, layoutText(L"Refresh Status", L"刷新状态"), 286, 203, 116, 19);
+    layoutControl(4, -1, L"BUTTON", layoutText(L"One-Click Feel Presets (Click -> Apply)", L"大白话一键手感预设（点完按应用生效）"),
+        BS_GROUPBOX, 0, 25, 236, 393, 48);
+    layoutButton(4, 611, layoutText(L"1. V4P Stock", L"① V4P原厂柔稳"), 36, 253, 89, 22);
+    layoutButton(4, 612, layoutText(L"2. V3P Crisp", L"② V3P经典干脆"), 130, 253, 89, 22);
+    layoutButton(4, 613, layoutText(L"3. 16K Lock", L"③ 16K极脆锁相"), 224, 253, 89, 22);
+    layoutButton(4, 614, layoutText(L"4. Free Raw", L"④ 自由异步裸感"), 318, 253, 89, 22);
+    layoutControl(4, -1, L"BUTTON", layoutText(L"Live Status & Onboard Flash", L"实时状态与板载 Flash 信息"),
+        BS_GROUPBOX, 0, 25, 288, 393, 89);
+    layoutLabel(4, 607, L"", 38, 303, 368, 70);
 }
 
 void showPage(int page)

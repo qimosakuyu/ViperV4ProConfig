@@ -539,19 +539,19 @@ static void populateSensorCombos(int isGen3) {
     SendMessageW(ui(205), CB_RESETCONTENT, 0, 0);
     SendMessageW(ui(220), CB_RESETCONTENT, 0, 0);
     if (isGen3) {
-        item(202, tr(L"Auto (Follow Polling)", L"自动跟随轮询率"));
+        item(202, tr(L"Auto (Follow Polling)", L"自动跟随回报率"));
         item(202, L"2,000 FPS");
         item(202, L"4,000 FPS");
         item(202, L"8,000 FPS");
-        item(202, L"16,000 FPS");
+        item(202, tr(L"16,000 FPS (PLL Max)", L"16,000 FPS (锁相天花板)"));
         item(202, tr(L"Custom / Unlisted", L"自定义配置"));
-        item(205, tr(L"Zero-Damping (00/00)", L"零阻尼极限裸感 (00/00)"));
-        item(205, tr(L"V3P Crisp (02/02)", L"V3P 干脆微平滑 (02/02)"));
-        item(205, tr(L"V4P Stock (02/20)", L"V4P 原厂柔稳 (02/20)"));
+        item(205, tr(L"Zero-Damping (00/00 Raw)", L"零阻尼裸感 (00/00·最冲)"));
+        item(205, tr(L"V3P Crisp (02/02 Rec)", L"V3P 干脆手感 (02/02·推荐)"));
+        item(205, tr(L"V4P Stock (02/20 Soft)", L"V4P 原厂柔稳 (02/20·偏黏)"));
         item(205, tr(L"Unlisted / Keep current", L"未收录 / 保持原值"));
-        item(220, tr(L"Off / Raw (0)", L"全关 Raw (0)"));
-        item(220, tr(L"V3P Balanced (32)", L"V3P 均衡 (32)"));
-        item(220, tr(L"V4P Stock (40)", L"V4P 原厂 (40)"));
+        item(220, tr(L"Off / Raw (0 Rec)", L"彻底关闭 (0·FPS推荐)"));
+        item(220, tr(L"V3P Balanced (32)", L"V3P 均衡 (32·防轻抖)"));
+        item(220, tr(L"V4P Stock (40)", L"V4P 原厂 (40·防震强)"));
         item(220, tr(L"Unlisted / Keep current", L"未收录 / 保持原值"));
     } else {
         item(202, L"20,000 FPS");
@@ -667,9 +667,9 @@ static void renderFrameSync(void) {
     wchar_t tel[512];
     SendMessageW(ui(601), CB_RESETCONTENT, 0, 0);
     if (state.spiGen3) {
-        item(601, tr(L"Off (Free Async / V3 Feel)", L"关闭（自由异步 · 类 V3 冲劲）"));
-        item(601, tr(L"On (40-Pulse Hardware Lock)", L"开启（原厂 40 拍硬件锁相）"));
-        item(601, tr(L"On + 16K High-Freq Lock (b24:41=0x10)", L"开启 + 16K 高频锁相（b24:41=0x10）"));
+        item(601, tr(L"Free Async (Unlocks 16K PLL)", L"自由异步高响应（解除 16K 锁相框）"));
+        item(601, tr(L"8K Hardware Lock (40-Pulse)", L"原厂 8K 锁相（40 拍稳健均衡）"));
+        item(601, tr(L"16K Crisp Lock (Hardware Max)", L"16K 极脆锁相（芯片锁相天花板）"));
     } else {
         item(601, tr(L"Off (Restore Stock 07:42)", L"关闭（恢复原厂 07:42）"));
         item(601, tr(L"Auto 1K / 2K / 4K (8K Bypass)", L"开启 1K / 2K / 4K 自动（8K 旁路）"));
@@ -796,6 +796,8 @@ static void renderFrameSync(void) {
     EnableWindow(ui(604), canWrite);
     EnableWindow(ui(605), canWrite);
     EnableWindow(ui(606), canRead);
+    { int pEn = editable && state.spiGen3 && state.hook == 1; int pid;
+      for (pid = 611; pid <= 614; pid++) if (ui(pid)) EnableWindow(ui(pid), pEn); }
     if (ui(202)) {
         int fsActive = state.spiGen3 ? 0 : frameSyncLocksFps(&state.fs);
         EnableWindow(ui(202), editable && state.hook == 1 && state.valid[2] && !fsActive);
