@@ -818,11 +818,11 @@ static void handleControl(int id, int event) {
                       L"请先刷新设备状态、清除故障并确认使用原厂帧率预设。"));
             return;
         }
-        if (m > 0 && marks[2]) {
+        if (m > 0 && marks[2] && !(state.spiGen3 && m == 2 && choice(202) == 4)) {
             marks[2] = 0;
             if (ui(202) && state.hook == 1 && state.valid[2]) {
                 int prevRender = rendering; rendering = 1;
-                choose(202, state.value[2] >= 0 ? state.value[2] : FPS_PRESET_COUNT);
+                choose(202, state.value[2] >= 0 ? state.value[2] : (state.spiGen3 ? V4P_FPS_PRESET_COUNT : FPS_PRESET_COUNT));
                 rendering = prevRender;
             }
             inputsChanged();
@@ -945,12 +945,10 @@ static LRESULT CALLBACK windowProc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
             if ((id >= 400 && id < 405) || (id >= 410 && id < 415)) {
                 int pos = (int)SendMessageW((HWND)lp, TBPOS, 0, 0);
                 int fine = ui(450) && SendMessageW(ui(450), BM_GETCHECK, 0, 0) == BST_CHECKED;
-                if (!fine) {
-                    int mx = currentMaxDpi();
-                    pos = ((pos + 25) / 50) * 50;
-                    if (pos < 100) pos = 100;
-                    if (pos > mx) pos = mx;
-                }
+                int mx = currentMaxDpi();
+                if (!fine) pos = ((pos + 25) / 50) * 50;
+                if (pos < 100) pos = 100;
+                if (pos > mx) pos = mx;
                 integerText(id + 20, pos);
             }
         }

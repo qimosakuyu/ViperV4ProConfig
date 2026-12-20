@@ -23,7 +23,7 @@
    cap at 1000 Hz; 8000 Hz wireless requires the HyperPolling dongle (0x00B3), Mouse Dock Pro (0x00A4), or native 8K dongle.
    10 confirmed AA/AAA dry-cell PIDs carry DEV_DRY_CELL (skip 07:84 charging query).
    6 confirmed LED receivers/docks (0x00B3/0x00A4/0x00E6/0x00C1/0x00BF/0x009F) carry DEV_RX_LED.
-   Focus Pro 50K Gen-3 (0x00E5/0x00E6, Frame Sync), Focus X 26K, Focus+ 20K, 5G 16K & entry sensors omit DEV_SPI_ALLOW. */
+   Focus Pro 50K Gen-3 (0x00E5/0x00E6) uses DEV_SPI_GEN3_V4P; Focus X 26K & PAW3399 use DEV_SPI_SYNC_ONLY; 5G 16K & entry sensors omit SPI. */
 static const RazerDeviceInfo knownDevices[] = {
     /* Viper series — 00E5/00E6 carry DEV_SPI_GEN3_V4P (Credit: Qiye-Theideamaker/ViperV4Pro-OpenConfig) */
     { 0x00E5, L"Viper V4 Pro USB",              0x1F, POLL_V2_ONLY,  50000, 8000, DEV_BATTERY | DEV_HYPERPOLLING | DEV_SPI_GEN3_V4P },

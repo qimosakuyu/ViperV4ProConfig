@@ -309,6 +309,26 @@ static int exchangeChecked(HANDLE h, int txid, int cls, int cmd, const BYTE *arg
             /* Viper V4 Pro Gen-3 0B:86 (Credit: Qiye-Theideamaker/ViperV4Pro-OpenConfig):
                op=1 (4B RAM write), op=2 (4B RAM read), op=3 (5B clear / 6B Flash persist), op=4 (7B Flash read). */
             if (len == 4 && (t[9] == 1 || t[9] == 2)) {
+                BYTE b = t[10], reg = t[11], val = t[12];
+                int allowed = 0;
+                if (t[9] == 2) {
+                    allowed = (b == 0 && (reg == 0x00 || reg == 0x07 || reg == 0x0F || reg == 0x10 || reg == 0x40 || reg == 0x56)) ||
+                              (b == 5 && reg == 0x44) ||
+                              (b == 6 && (reg == 0x53 || reg == 0x6B)) ||
+                              (b == 12 && reg == 0x4D) ||
+                              (b == 24 && (reg == 0x40 || reg == 0x41 || reg == 0x46 || reg == 0x54));
+                } else {
+                    allowed = (b == 0 && (reg == 0x40 || reg == 0x56)) ||
+                              (b == 5 && reg == 0x44) ||
+                              (b == 6 && (reg == 0x53 || reg == 0x6B)) ||
+                              (b == 7 && reg == 0x40 && (val == 0x40 || val == 0x41)) ||
+                              (b == 12 && reg == 0x4D) ||
+                              (b == 24 && (reg == 0x40 || reg == 0x41 || reg == 0x46 || reg == 0x54));
+                }
+                if (!allowed) {
+                    if (replyStatus) *replyStatus = 5;
+                    return 0;
+                }
                 readOnly = t[9] == 2;
             } else if ((len == 5 || len == 6) && t[9] == 3) {
                 readOnly = 0;
@@ -620,14 +640,19 @@ done:
 /* One read-only probe. Only a matching ACK proves register access.
    BUSY (status 1), timeout (4), or malformed reply stay inconclusive (-1). */
 int probeSensorHook(void) {
-    BYTE args[4] = {2, 13, 0x48, 0};
-    int status, ok, tx;
+    BYTE args[4] = {2, 13, 0x48, 0}, out[ARG_BYTES];
+    int status, ok, tx, gen3;
     enterTransport();
-    if (devHasCap(findKnownRazerDevice(activePid), DEV_SPI_GEN3_V4P)) {
+    gen3 = devHasCap(findKnownRazerDevice(activePid), DEV_SPI_GEN3_V4P);
+    if (gen3) {
         args[1] = 0; args[2] = 0x00; /* Focus Pro 50K Gen-3 Product ID (0x5A) */
     }
     tx = activeTx ? activeTx : MOUSE_TX;
-    ok = exchangeStatus(active, tx, 11, 0x86, args, 4, NULL, &status);
+    ok = exchangeStatus(active, tx, 11, 0x86, args, 4, out, &status);
+    if (ok && gen3 && (out[0] != 0xaa || out[1] != 0 || out[2] != 0 || out[3] != 0x5a)) {
+        ok = 0;
+        status = 5;
+    }
     lastStatus = status;
     LeaveCriticalSection(&guard);
     if (ok) return 1;

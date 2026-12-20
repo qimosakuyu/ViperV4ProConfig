@@ -496,11 +496,17 @@ static int v4pSpiModifyBits(int bank, int reg, int mask, int valueBits)
     return 0;
 }
 
-static int v4pReadPersist(int *active, Byte *flags, Byte *dz, Byte *landA, Byte *landB, Byte *fpsOvr)
+static int v4pReadPersistStatus(int *active, Byte *flags, Byte *dz, Byte *landA, Byte *landB, Byte *fpsOvr, int *outStatus)
 {
     Byte a[7] = {4, 0, 0, 0, 0, 0, 0}, out[80];
+    int st = -1;
+    if (outStatus) *outStatus = -1;
     if (!deviceAllowsSpiGen3()) return 0;
-    if (!commandStatus(11, 0x86, a, 7, out, NULL) || out[0] != 0xaa) return 0;
+    if (!commandStatus(11, 0x86, a, 7, out, &st) || out[0] != 0xaa) {
+        if (outStatus) *outStatus = st;
+        return 0;
+    }
+    if (outStatus) *outStatus = 2;
     if (active) *active = (out[1] == 0xA5);
     if (flags)  *flags  = out[2];
     if (dz)     *dz     = (Byte)(out[3] & 0x3F);
@@ -508,6 +514,11 @@ static int v4pReadPersist(int *active, Byte *flags, Byte *dz, Byte *landA, Byte 
     if (landB)  *landB  = out[5];
     if (fpsOvr) *fpsOvr = out[6] <= 4 ? out[6] : 0;
     return 1;
+}
+
+static int v4pReadPersist(int *active, Byte *flags, Byte *dz, Byte *landA, Byte *landB, Byte *fpsOvr)
+{
+    return v4pReadPersistStatus(active, flags, dz, landA, landB, fpsOvr, NULL);
 }
 
 static int v4pWritePersist(Byte flags, Byte dz, Byte landA, Byte landB, Byte fpsOvr)
@@ -549,10 +560,12 @@ static int v4pFpsModeToHz(int mode)
 
 static int v4pSyncPersistFromLive(int setOc16k, int oc16kVal, int setFsOff, int fsOffVal, int setFps, int fpsVal)
 {
-    int pAct = 0, r40 = 0, r56 = 0, r544 = 0, r66b = 0, r124d = 0, r2454 = 0;
+    int pAct = 0, st = -1, r40 = 0, r56 = 0, r544 = 0, r66b = 0, r124d = 0, r2454 = 0;
     Byte pf = 0, pdz = 0, pla = 0, plb = 0, pfps = 0;
     Byte flags, dz, landA, landB, fpsOvr;
-    if (!v4pReadPersist(&pAct, &pf, &pdz, &pla, &plb, &pfps)) return 1; /* v1.05 RAM-only livehook */
+    if (!v4pReadPersistStatus(&pAct, &pf, &pdz, &pla, &plb, &pfps, &st)) {
+        return st == 5 ? 1 : 0; /* only explicit unsupported (status 5) falls back to v1.05 RAM-only livehook */
+    }
     if (!v4pSpiRead(0, 0x40, &r40) || !v4pSpiRead(0, 0x56, &r56) ||
         !v4pSpiRead(5, 0x44, &r544) || !v4pSpiRead(6, 0x6B, &r66b) ||
         !v4pSpiRead(12, 0x4D, &r124d) || !v4pSpiRead(24, 0x54, &r2454)) return 0;
@@ -635,22 +648,29 @@ static int v4pReadSetting(int key, int *v)
 static int v4pWriteSetting(int key, int v)
 {
     if (key == 2) {
-        int curHz = 1000, targetFps, tmpHz, ok;
+        int curHz, targetFps, tmpHz, ok, hadPrev = 0, prevAct = 0;
+        Byte pf = 0, pdz = 0, pla = 0, plb = 0, pfps = 0;
         PollingState ps;
         if (v < 0 || v >= V4P_FPS_PRESET_COUNT) return 0;
-        if (readPollingState(&ps) && ps.rate > 0) curHz = ps.rate;
+        if (!readPollingState(&ps) || ps.rate <= 0) return 0;
+        curHz = ps.rate;
         targetFps = v4pFpsModeToHz(v);
         /* Hard guard: sensor FPS cannot be lower than current USB polling rate */
         if (targetFps > 0 && targetFps < curHz) return 0;
+        hadPrev = v4pReadPersist(&prevAct, &pf, &pdz, &pla, &plb, &pfps);
         ok = v4pSyncPersistFromLive(v == 4 ? 1 : 0, v == 4 ? 1 : 0,
                                     v == 4 ? 1 : 0, 0,
                                     1, v);
         if (!ok) return 0;
         tmpHz = (curHz == 8000) ? 4000 : ((curHz == 4000) ? 2000 : ((curHz == 2000) ? 1000 : 2000));
-        writePollingChecked(tmpHz, NULL);
+        if (!writePollingChecked(tmpHz, &ps)) {
+            if (hadPrev && prevAct) v4pWritePersist(pf, pdz, pla, plb, pfps);
+            return 0;
+        }
         v4pSleepMs(180);
         ok = writePollingChecked(curHz, NULL);
         v4pSleepMs(240);
+        if (!ok && hadPrev && prevAct) v4pWritePersist(pf, pdz, pla, plb, pfps);
         return ok;
     }
     if (key == 3 || key == 16) return 0;
@@ -732,19 +752,23 @@ static int v4pWriteFrameSyncConfig(int mode)
     if (readPollingState(&ps) && ps.rate > 0) curHz = ps.rate;
     if (mode == 0) {
         /* Turn OFF Frame Sync -> Free Async mode */
-        ok &= v4pSyncPersistFromLive(1, 0, 1, 1, 0, 0);
+        int hadPrev = 0, prevAct = 0;
+        Byte pf = 0, pdz = 0, pla = 0, plb = 0, pfps = 0;
+        hadPrev = v4pReadPersist(&prevAct, &pf, &pdz, &pla, &plb, &pfps);
+        if (!v4pSyncPersistFromLive(1, 0, 1, 1, 0, 0)) return 0;
         ok &= v4pSpiWriteVerified(24, 0x40, 0x00);
         ok &= v4pSpiWriteVerified(24, 0x41, 0x11);
         ok &= v4pSpiWriteVerified(24, 0x46, 0x00);
         ok &= spi(1, 7, 0x40, 0x41, NULL);
         ok &= v4pSpiWriteVerified(6, 0x53, 0x01);
         ok &= spi(1, 7, 0x40, 0x40, NULL);
+        if (!ok && hadPrev && prevAct) v4pWritePersist(pf, pdz, pla, plb, pfps);
         return ok;
     } else {
         int oc16k = (mode == 2);
         effectiveHz = oc16k ? 8000 : curHz;
         /* Anti-bounce: clear frameSyncOff in Flash FIRST, then soft-retrain 40-pulse lock */
-        ok &= v4pSyncPersistFromLive(1, oc16k, 1, 0, 0, 0);
+        if (!v4pSyncPersistFromLive(1, oc16k, 1, 0, 0, 0)) return 0;
         if (!v4pEnsureLock(effectiveHz)) return 0;
         if (effectiveHz >= 8000) {
             ok &= v4pSpiWriteVerified(24, 0x41, oc16k ? 0x10 : 0x11);
@@ -759,7 +783,7 @@ static int v4pResetFrameSyncTelemetry(void)
     PollingState ps;
     if (!deviceAllowsSpiGen3()) return 0;
     if (readPollingState(&ps) && ps.rate > 0) curHz = ps.rate;
-    v4pClearPersist();
+    if (!v4pClearPersist()) return 0;
     if (!v4pEnsureLock(curHz)) return 0;
     if (curHz >= 8000) ok &= v4pSpiWriteVerified(24, 0x41, 0x11);
     ok &= v4pSpiModifyBits(0, 0x40, 0x80, 0x80);
