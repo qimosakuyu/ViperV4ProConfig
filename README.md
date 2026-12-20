@@ -56,3 +56,12 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 
 - 完整功能开/关对比、专业术语说明、大白话解读及中英使用步骤，请查看：[USAGE_AND_FEATURES_ZH_EN.md](./USAGE_AND_FEATURES_ZH_EN.md)
 - Full Chinese/English feature breakdown (ON vs OFF, technical + plain language) and step-by-step usage guide: [USAGE_AND_FEATURES_ZH_EN.md](./USAGE_AND_FEATURES_ZH_EN.md)
+<!-- PRESET_PLAIN_GUIDE -->
+## 四档一键手感预设速查（大白话版） / 4 One-Click Feel Presets
+
+- **① V4P 原厂柔稳**（死区 40 / 落地 02-20 / 8K 锁相）：原厂出厂味，最稳最省电，玻璃垫或桌子易震动不飘；缺点是微调起手略黏。
+- **② V3P 经典干脆**（死区 32 / 落地 02-02 / 关降档 / 8K 锁相）：去掉 V4 发黏感，最像毒蝰 V3 Pro 原厂干脆手感，续航接近原厂。
+- **③ 16K 极脆锁相（主力推荐）**（死区 0 / 落地 02-02 / 关降档 / 16K 锁相）：1 像素微调零阻力 + 芯片锁相天花板 16,000 FPS，跟枪最稳且起手最脆；代价是无线更费电。
+- **④ 自由异步裸感**（死区 0 / 落地 00-00 / 关降档 / 自由异步）：拆光全部平滑与锁相框，原始冲劲拉满；代价是重拍鼠标落地可能微跳，慢速跟枪均匀度略低于 16K 锁相。
+
+详细逐项对比（实际手感、适合游戏/垫子、背后 5 个寄存器参数、代价及中英双语步骤）见：[USAGE_AND_FEATURES_ZH_EN.md](./USAGE_AND_FEATURES_ZH_EN.md#5-四档一键手感预设彻底讲透不讲虚词全大白话--中英对照)
