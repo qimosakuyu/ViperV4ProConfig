@@ -1,0 +1,96 @@
+Non-Commercial, No-Repost, Attribution-Required License
+（非商业 · 禁止转载 · 署名二次开发许可协议）
+
+Copyright (c) 2026 Qiye-Theideamaker
+Original Repository: https://github.com/Qiye-Theideamaker/ViperV4Pro-OpenConfig
+All Rights Reserved.
+
+================================================================================
+ENGLISH
+================================================================================
+
+This is a strictly NON-PROFIT, NON-COMMERCIAL personal and community research
+project created by Qiye-Theideamaker.
+
+1. Permitted Use
+   - Personal Use: You may view, clone, and compile this repository's source
+     code strictly for personal, non-commercial use on your own hardware.
+   - Derivative Works (Secondary Development): You are permitted to modify
+     and build derivative works based on this source code ONLY IF ALL of the
+     following conditions are met:
+     a) Clear Attribution: You MUST prominently credit the original author
+        ("Qiye-Theideamaker") and include a link to the original repository
+        (https://github.com/Qiye-Theideamaker/ViperV4Pro-OpenConfig) in both
+        the source code headers and any documentation/release description.
+     b) Non-Commercial Share-Alike Restriction: Any derivative work, modified
+        code, or compiled output from secondary development is ALSO strictly
+        prohibited from any commercial or profit-making use, and must remain
+        subject to these same non-commercial and attribution restrictions.
+
+2. Prohibited Use (NO COMMERCIAL USE & NO REPOSTING)
+   Without prior explicit written permission from the copyright holder, you may
+   NOT:
+   - Use the source code, compiled binaries, generated firmware patches,
+     documentation, images, or any derivative works for any direct or indirect
+     commercial or profit-making purpose (including selling, reselling, paid
+     flashing/tuning services, paid memberships/courses, paywalled links,
+     bundling with hardware/products, or commercial promotion);
+   - Repost, mirror, re-upload, or redistribute the unmodified repository,
+     source code, documentation, screenshots, or compiled packages to any
+     other platform, cloud drive, forum, social media, or third-party channel
+     (if sharing, please link directly to the original GitHub repository);
+   - Remove, alter, or obscure this license, the attribution notice, or any
+     copyright and non-commercial header inside the repository or source files.
+
+3. Voluntary Sponsorship Notice
+   Any voluntary sponsorship offered directly to the original author (e.g., for
+   convenience access to a prebuilt package for personal use) does NOT grant
+   commercial rights, redistribution rights, or reposting rights.
+
+4. Disclaimer of Warranty
+   THIS SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+   FITNESS FOR A PARTICULAR PURPOSE, AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+   AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES, HARDWARE
+   BRICKING, OR OTHER LIABILITY ARISING FROM, OUT OF, OR IN CONNECTION WITH THE
+   SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+================================================================================
+简体中文
+================================================================================
+
+本项目为作者 **Qiye-Theideamaker** 创建的**非盈利、非商业**个人及社区技术研究项目。
+原仓库地址：https://github.com/Qiye-Theideamaker/ViperV4Pro-OpenConfig
+
+1. 允许的使用范围
+   - **个人学习与自用**：允许你查看、克隆并自行从源码编译本项目，仅限用于个人、
+     非商业目的及你本人的自有设备。
+   - **允许二次开发（须严格满足以下全部条件）**：
+     a) **必须显著署名**：必须在二次开发的源码注释头、文档及发布说明中，清晰
+        注明原作者 **`Qiye-Theideamaker`** 及原仓库地址
+        `https://github.com/Qiye-Theideamaker/ViperV4Pro-OpenConfig`；
+     b) **二次开发产物同样严禁商用**：任何基于本项目的二次开发作品、修改后的代码
+        或编译产物，同样**严禁用于任何商用或盈利活动**，且须继续遵守本协议的
+        非商用与署名限制条款。
+
+2. 严禁行为（严禁商用 + 严禁转载）
+   未经版权所有者事先明确书面授权，**严禁**任何个人、团队、组织、商家或店铺：
+   - **严禁任何形式商用与盈利**：包括但不限于在任何平台（如闲鱼、淘宝、拼多多、
+     eBay、社群、付费网盘/付费链接等）直接或变相售卖本源码、编译产物、固件补丁
+     或二次开发产物；提供付费代刷/代调/技术支持；作为付费会员/课程/引流赠品；
+     与鼠标硬件、外设、改装件捆绑销售或用于商业宣传；
+   - **严禁未经授权转载与搬运**：禁止将本项目的源码、文档、图文或编译包原样
+     搬运、转载、镜像或二次分发至其他平台、网盘、公众号、视频网站、论坛或第三方
+     仓库（如需推荐，请直接附原 GitHub 仓库链接）；
+   - **严禁抹除声明**：禁止删除、篡改或隐匿本许可协议、原作者署名以及源码文件
+     头部的版权与非商用声明。
+
+3. 自愿赞助说明
+   向原作者本人提供的任何自愿赞助（例如为省去自行编译步骤而获取作者打包的个人
+   自用版本），仅属于个人支持与自用便利，**不构成商业授权、转载授权或二次分发
+   授权**。
+
+4. 免责声明
+   本软件按“现状（AS IS）”提供，不附带任何明示或暗示的担保。在任何情况下，
+   作者或版权所有者均不对因使用本软件或刷写固件造成的任何直接或间接损失、
+   设备损坏（含变砖）或任何其他责任承担赔偿义务。

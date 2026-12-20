@@ -1,0 +1,7 @@
+*.exe
+*.o
+*.obj
+*.zip
+*.log
+*.tmp
+_release_notes.md
