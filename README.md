@@ -50,3 +50,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 ## 风险与免责声明 / Disclaimer
 
 本软件按“现状（AS IS）”提供，与 Razer Inc. 无任何隶属或授权关系，仅限个人非商业学习与自有硬件测试使用。刷写第三方固件或修改传感器寄存器存在设备异常或违反赛事/反作弊规则的风险，使用者须自行承担全部责任。
+
+<!-- BILINGUAL_GUIDE_LINK -->
+## 中英使用说明与功能详解 / Bilingual Usage & Feature Guide
+
+- 完整功能开/关对比、专业术语说明、大白话解读及中英使用步骤，请查看：[USAGE_AND_FEATURES_ZH_EN.md](./USAGE_AND_FEATURES_ZH_EN.md)
+- Full Chinese/English feature breakdown (ON vs OFF, technical + plain language) and step-by-step usage guide: [USAGE_AND_FEATURES_ZH_EN.md](./USAGE_AND_FEATURES_ZH_EN.md)
