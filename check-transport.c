@@ -1,4 +1,4 @@
-﻿/* Compile with devices.c. Its in-memory feature-report peer never opens
+/* Compile with devices.c. Its in-memory feature-report peer never opens
    a device, loads hid.dll, or calls SetupAPI. */
 #include "transport.c"
 #include <stdio.h>
@@ -100,6 +100,10 @@ static BOOLEAN WINAPI simulatedGet(HANDLE h, void *data, ULONG size) {
     } else if (reply == 24) {
         /* Standard BUSY with malformed r[6]=81 */
         r[1] = 1; r[6] = 81;
+    } else if (reply == 25) {
+        r[1] = 2; r[6] = 17; r[9] = 0xaa;
+    } else if (reply == 26) {
+        r[1] = 2; r[6] = 16; r[9] = 0xaa;
     } else {
         r[1] = reply == 4 ? 4 : reply == 5 ? 5 : 2;
         if (reply == 0) { r[9] = 0xaa; r[12] = 0xfc; }
@@ -429,6 +433,11 @@ int main(void) {
 
         activeTx = MOUSE_TX;
     }
-    printf("PASS %d mock transport, TXID isolation, unknown read-only, short-reply (-2), I/O (-1) & BUSY checks.\n", checks);
+        /* L3 T7: op=0x1F */
+    { unsigned short ok[3]={0x00E5,0x00C1,0x0084}; BYTE q[17]={0x1F},b16[16]={0x1F},b18[18]={0x1F}; int j;
+      for(j=0;j<3;j++){activePid=ok[j];activeDev=lookupRazerDevice(activePid);packets=0;reply=25;CHECK(commandStatus(11,0x86,q,17,out,&st)&&packets==1&&st==2&&out[0]==0xaa);packets=0;reply=25;CHECK(!commandStatus(11,0x86,b16,16,out,&st)&&packets==0&&(st==5||st==-1));CHECK(!commandStatus(11,0x86,b18,18,out,&st)&&packets==0&&(st==5||st==-1));packets=0;reply=26;CHECK(!commandStatus(11,0x86,q,17,out,&st)&&packets==1&&st==-2);packets=0;reply=2;CHECK(!commandStatus(11,0x86,q,17,out,&st)&&packets==1&&st==5);}
+      activePid=0x00FF;activeDev=lookupRazerDevice(activePid);packets=0;reply=25;CHECK(!commandStatus(11,0x86,q,17,out,&st)&&packets==0&&st==5);
+      activePid=0x00C1;activeDev=lookupRazerDevice(activePid); }
+printf("PASS %d mock transport, TXID isolation, unknown read-only, short-reply (-2), I/O (-1) & BUSY checks.\n", checks);
     return 0;
 }

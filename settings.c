@@ -1,4 +1,4 @@
-﻿/* ViperV4ProConfig — Standalone RazerConfig-based Win32 driver for Razer Viper V4 Pro (0x00E5 / 0x00E6).
+/* ViperV4ProConfig — Standalone RazerConfig-based Win32 driver for Razer Viper V4 Pro (0x00E5 / 0x00E6).
  * Focus Pro 50K Gen-3 register map, 0B:86 Flash persistence & Frame Sync protocol originally authored by:
  *   Qiye-Theideamaker (https://github.com/Qiye-Theideamaker/ViperV4Pro-OpenConfig)
  * Licensed under the Non-Commercial, No-Repost, Attribution-Required License (see LICENSE). */
@@ -547,6 +547,13 @@ static int v4pClearPersist(void)
     return v4pReadPersist(&act, NULL, NULL, NULL, NULL, NULL) && !act;
 }
 
+static void v4pRestorePersist(int hadPrev, int prevAct, Byte pf, Byte pdz, Byte pla, Byte plb, Byte pfps)
+{
+    if (!hadPrev) return;
+    if (prevAct) v4pWritePersist(pf, pdz, pla, plb, pfps);
+    else v4pClearPersist();
+}
+
 static int v4pFpsModeToHz(int mode)
 {
     switch (mode) {
@@ -657,20 +664,28 @@ static int v4pWriteSetting(int key, int v)
         targetFps = v4pFpsModeToHz(v);
         /* Hard guard: sensor FPS cannot be lower than current USB polling rate */
         if (targetFps > 0 && targetFps < curHz) return 0;
-        hadPrev = v4pReadPersist(&prevAct, &pf, &pdz, &pla, &plb, &pfps);
-        ok = v4pSyncPersistFromLive(v == 4 ? 1 : 0, v == 4 ? 1 : 0,
+        {
+            int pSt = -1;
+            hadPrev = v4pReadPersistStatus(&prevAct, &pf, &pdz, &pla, &plb, &pfps, &pSt);
+            if (!hadPrev && pSt != 5) return 0;
+        }
+        ok = v4pSyncPersistFromLive(1, v == 4 ? 1 : 0,
                                     v == 4 ? 1 : 0, 0,
                                     1, v);
         if (!ok) return 0;
         tmpHz = (curHz == 8000) ? 4000 : ((curHz == 4000) ? 2000 : ((curHz == 2000) ? 1000 : 2000));
         if (!writePollingChecked(tmpHz, &ps)) {
-            if (hadPrev && prevAct) v4pWritePersist(pf, pdz, pla, plb, pfps);
+            v4pRestorePersist(hadPrev, prevAct, pf, pdz, pla, plb, pfps);
             return 0;
         }
         v4pSleepMs(180);
         ok = writePollingChecked(curHz, NULL);
+        if (!ok) {
+            v4pSleepMs(120);
+            ok = writePollingChecked(curHz, NULL);
+        }
         v4pSleepMs(240);
-        if (!ok && hadPrev && prevAct) v4pWritePersist(pf, pdz, pla, plb, pfps);
+        if (!ok) v4pRestorePersist(hadPrev, prevAct, pf, pdz, pla, plb, pfps);
         return ok;
     }
     if (key == 3 || key == 16) return 0;
@@ -746,15 +761,17 @@ static int v4pReadFrameSync(FrameSyncInfo *info)
 
 static int v4pWriteFrameSyncConfig(int mode)
 {
-    int curHz = 8000, effectiveHz, ok = 1;
+    int curHz = 0, effectiveHz, ok = 1;
+    int hadPrev = 0, prevAct = 0, pSt = -1;
+    Byte pf = 0, pdz = 0, pla = 0, plb = 0, pfps = 0;
     PollingState ps;
     if (!deviceAllowsSpiGen3() || mode < 0 || mode > 2) return 0;
-    if (readPollingState(&ps) && ps.rate > 0) curHz = ps.rate;
+    if (!readPollingState(&ps) || ps.rate <= 0) return 0;
+    curHz = ps.rate;
+    hadPrev = v4pReadPersistStatus(&prevAct, &pf, &pdz, &pla, &plb, &pfps, &pSt);
+    if (!hadPrev && pSt != 5) return 0;
     if (mode == 0) {
         /* Turn OFF Frame Sync -> Free Async mode */
-        int hadPrev = 0, prevAct = 0;
-        Byte pf = 0, pdz = 0, pla = 0, plb = 0, pfps = 0;
-        hadPrev = v4pReadPersist(&prevAct, &pf, &pdz, &pla, &plb, &pfps);
         if (!v4pSyncPersistFromLive(1, 0, 1, 1, 0, 0)) return 0;
         ok &= v4pSpiWriteVerified(24, 0x40, 0x00);
         ok &= v4pSpiWriteVerified(24, 0x41, 0x11);
@@ -762,16 +779,22 @@ static int v4pWriteFrameSyncConfig(int mode)
         ok &= spi(1, 7, 0x40, 0x41, NULL);
         ok &= v4pSpiWriteVerified(6, 0x53, 0x01);
         ok &= spi(1, 7, 0x40, 0x40, NULL);
-        if (!ok && hadPrev && prevAct) v4pWritePersist(pf, pdz, pla, plb, pfps);
+        if (!ok) v4pRestorePersist(hadPrev, prevAct, pf, pdz, pla, plb, pfps);
         return ok;
     } else {
         int oc16k = (mode == 2);
         effectiveHz = oc16k ? 8000 : curHz;
         /* Anti-bounce: clear frameSyncOff in Flash FIRST, then soft-retrain 40-pulse lock */
         if (!v4pSyncPersistFromLive(1, oc16k, 1, 0, 0, 0)) return 0;
-        if (!v4pEnsureLock(effectiveHz)) return 0;
-        if (effectiveHz >= 8000) {
-            ok &= v4pSpiWriteVerified(24, 0x41, oc16k ? 0x10 : 0x11);
+        if (!v4pEnsureLock(effectiveHz)) {
+            v4pRestorePersist(hadPrev, prevAct, pf, pdz, pla, plb, pfps);
+            if (effectiveHz != curHz) (void)writePollingChecked(curHz, NULL);
+            return 0;
+        }
+        ok &= v4pSpiWriteVerified(24, 0x41, oc16k ? 0x10 : 0x11);
+        if (!ok) {
+            v4pRestorePersist(hadPrev, prevAct, pf, pdz, pla, plb, pfps);
+            if (effectiveHz != curHz) (void)writePollingChecked(curHz, NULL);
         }
         return ok;
     }
@@ -779,13 +802,14 @@ static int v4pWriteFrameSyncConfig(int mode)
 
 static int v4pResetFrameSyncTelemetry(void)
 {
-    int curHz = 8000, ok = 1;
+    int curHz = 0, ok = 1;
     PollingState ps;
     if (!deviceAllowsSpiGen3()) return 0;
-    if (readPollingState(&ps) && ps.rate > 0) curHz = ps.rate;
+    if (!readPollingState(&ps) || ps.rate <= 0) return 0;
+    curHz = ps.rate;
     if (!v4pClearPersist()) return 0;
     if (!v4pEnsureLock(curHz)) return 0;
-    if (curHz >= 8000) ok &= v4pSpiWriteVerified(24, 0x41, 0x11);
+    ok &= v4pSpiWriteVerified(24, 0x41, 0x11);
     ok &= v4pSpiModifyBits(0, 0x40, 0x80, 0x80);
     ok &= v4pSpiWriteVerified(0, 0x56, 0x00);
     ok &= v4pSpiModifyBits(5, 0x44, 0x40, 0x40);
@@ -1072,6 +1096,12 @@ static int lodMode(Byte out[80])
            (out[2] == 4 || (out[2] == 0 && out[3] <= 2) || (out[2] == 1 && out[3] <= 2));
 }
 
+static int deviceAllowsAsymLod(void)
+{
+    const RazerDeviceInfo *dev = findKnownRazerDevice(connectedPid());
+    return !dev || devHasCap(dev, DEV_ASYM_LOD_26);
+}
+
 static int lodPair(Byte out[80], int *outStatus)
 {
     Byte a[11] = {0, 4};
@@ -1080,17 +1110,36 @@ static int lodPair(Byte out[80], int *outStatus)
         if (outStatus) *outStatus = st;
         return 0;
     }
-    if (out[0] == 0 && out[1] == 4 && out[3] <= 25 && out[4] <= 25) {
-        if (outStatus) *outStatus = 2;
-        return 1;
+    if (out[0] == 0 && out[1] == 4) {
+        if (out[2] == 4 && out[3] <= out[4] && out[4] <= 25 && out[5] <= 25 && out[4] > out[5]) {
+            out[3] = out[4];
+            out[4] = out[5];
+            if (outStatus) *outStatus = 2;
+            return 1;
+        }
+        if (out[3] <= 25 && out[4] <= 25) {
+            if (outStatus) *outStatus = 2;
+            return 1;
+        }
     }
     if (outStatus) *outStatus = 2;
+    return 0;
+}
+
+static int writeLodPair(int liftIdx, int landIdx, Byte out[80])
+{
+    Byte a11[11] = {0, 4, (Byte)liftIdx, (Byte)landIdx};
+    Byte a4[4] = {0, 4, (Byte)liftIdx, (Byte)landIdx};
+    int st = -1;
+    if (commandStatus(11, 5, a11, 11, out, &st)) return 1;
+    if (st == 5) return commandStatus(11, 5, a4, 4, out, NULL);
     return 0;
 }
 
 int probeLodAsymSupported(void)
 {
     Byte out[80];
+    if (!deviceAllowsAsymLod()) return 0;
     return lodPair(out, NULL);
 }
 
@@ -1102,6 +1151,7 @@ static int readLod(int key, int *v)
         *v = out[2] == 4 ? 3 : (out[2] == 1 ? out[3] : -1);
         return 1;
     }
+    if (!deviceAllowsAsymLod()) return 0;
     if (!lodPair(out, NULL) || out[3] <= out[4]) return 0;
     *v = ((out[3] + 1) << 8) | (out[4] + 1);
     return 1;
@@ -1162,8 +1212,7 @@ static int restoreLod(const LodSnapshot *before, const LodSnapshot *target,
     if (before->mode == 4 && !sameLodPair(&now, before) &&
         !(attemptedPair && sameLodPair(&now, target))) return 0;
     if (before->pairKnown && !sameLodPair(&now, before) && now.mode == 4 && before->lift > before->land) {
-        a[2] = (Byte)before->lift; a[3] = (Byte)before->land;
-        (void)commandStatus(11, 5, a, 4, out, NULL);
+        (void)writeLodPair(before->lift, before->land, out);
         if (!readLodSnapshot(&now, 0) || !sameLodMode(&now, target)) return 0;
         if (!sameLodPair(&now, before) && !sameLodPair(&now, target)) return 0;
     }
@@ -1184,7 +1233,7 @@ static int setLod(int key, int v)
     int attemptedCalib = 0, attemptedMode = 0, attemptedPair = 0;
     lodRollbackFailed = 0;
     if (key == 1 && (v < 0 || v > 2)) return 0;
-    if (key == 10 && (lift < 2 || lift > 26 || land < 1 || land >= lift)) return 0;
+    if (key == 10 && (!deviceAllowsAsymLod() || lift < 2 || lift > 26 || land < 1 || land >= lift)) return 0;
     if (!readLodSnapshot(&before, key == 1)) return 0;
     target = before;
     target.mode = key == 1 ? 1 : 4;
@@ -1193,17 +1242,19 @@ static int setLod(int key, int v)
     if (sameLodMode(&before, &target) && sameLodPair(&before, &target)) return 1;
     if (commandStatus(11, 3, a, 3, out, &st)) {
         attemptedCalib = 1;
-    } else if (!(before.mode == 1 && key == 1 && st == 5)) {
-        if (st != 5 && st != 3) attemptedCalib = 1;
+    } else if (!(st == 5 || st == 3)) {
+        attemptedCalib = 1;
         goto recover;
     }
     a[2] = (Byte)target.mode; a[3] = (Byte)target.sym;
     attemptedMode = 1;
-    if (!commandStatus(11, 11, a, 4, out, NULL)) goto recover;
+    st = -1;
+    if (!commandStatus(11, 11, a, 4, out, &st)) {
+        if (!(st == 3 && sameLodMode(&before, &target))) goto recover;
+    }
     if (key == 10) {
-        a[2] = (Byte)target.lift; a[3] = (Byte)target.land;
         attemptedPair = 1;
-        if (!commandStatus(11, 5, a, 4, out, NULL)) goto recover;
+        if (!writeLodPair(target.lift, target.land, out)) goto recover;
     }
     if (readLodSnapshot(&now, !before.pairKnown) && sameLodMode(&now, &target) &&
         (key == 1 || sameLodPair(&now, &target))) return 1;
@@ -1346,8 +1397,6 @@ int writeSetting(int key, int v)
         return sensorNative(key, 1, &stored) && stored == v &&
                sensorNative(key, 0, &actual) && actual == v;
     }
-    if (key == 8 && (v < 0 || v > SLEEP_MAX_SECONDS)) return 0;
-    if (key == 9 && (v < 5 || v > 100)) return 0;
     if (old == v) return 1;
     if (key == 8) { a[0] = (Byte)(v >> 8); a[1] = (Byte)v; }
     else if (key == 9) a[0] = (Byte)((v * 255 + 50) / 100);
@@ -1380,16 +1429,22 @@ int readCurveThreshold(int mode, int *v)
 int writeCurveThreshold(int mode, int v)
 {
     Byte a[3], out[80];
-    int cur, stored;
+    int cur, stored, origCur, origStored;
     if (mode < 0 || mode > 3 || v < 0 || v > CURVE_MAX_THRESHOLD || !findKnownRazerDevice(connectedPid())) return 0;
-    if (!curveThresholdSelector(0, mode, &cur) || !curveThresholdSelector(1, mode, &stored)) return 0;
-    if (cur == v && stored == v) return 1;
+    if (!curveThresholdSelector(0, mode, &origCur) || !curveThresholdSelector(1, mode, &origStored)) return 0;
+    if (origCur == v && origStored == v) return 1;
     a[0] = 1; a[1] = (Byte)mode; a[2] = (Byte)v;
     if (!commandStatus(11, 0x12, a, 3, out, NULL)) return 0;
     a[0] = 0; a[1] = (Byte)mode; a[2] = (Byte)v;
-    if (!commandStatus(11, 0x12, a, 3, out, NULL)) return 0;
-    return curveThresholdSelector(1, mode, &stored) && stored == v &&
-           curveThresholdSelector(0, mode, &cur) && cur == v;
+    if (commandStatus(11, 0x12, a, 3, out, NULL) &&
+        curveThresholdSelector(1, mode, &stored) && stored == v &&
+        curveThresholdSelector(0, mode, &cur) && cur == v)
+        return 1;
+    a[0] = 1; a[1] = (Byte)mode; a[2] = (Byte)origStored;
+    (void)commandStatus(11, 0x12, a, 3, out, NULL);
+    a[0] = 0; a[1] = (Byte)mode; a[2] = (Byte)origCur;
+    (void)commandStatus(11, 0x12, a, 3, out, NULL);
+    return 0;
 }
 
 int readCustomCurve(float pts[CURVE_POINTS])
@@ -1436,34 +1491,49 @@ static int restoreCurveMode(int prevMode)
     return sensorNative(11, 0, &actual) && actual == prevMode;
 }
 
-int writeCustomCurve(const float pts[CURVE_POINTS])
+static int sendCustomCurveChunks(const float pts[CURVE_POINTS], int *wrote, int stopOnError)
 {
     Byte a[69], out[80];
-    float verify[CURVE_POINTS];
-    int start, chunk, i, prevMode = -1, ok = 0;
+    int start, chunk, i;
+    for (start = 0; start < CURVE_POINTS; start += 16) {
+        chunk = CURVE_POINTS - start;
+        if (chunk > 16) chunk = 16;
+        a[0] = 1; a[1] = 3; a[2] = CURVE_POINTS; a[3] = (Byte)start; a[4] = (Byte)chunk;
+        for (i = 0; i < chunk; i++) memcpy(a + 5 + i * 4, &pts[start + i], 4);
+        if (wrote) *wrote = 1;
+        if (!commandStatus(11, 0x13, a, 5 + chunk * 4, out, NULL) && stopOnError) return 0;
+    }
+    return 1;
+}
+
+int writeCustomCurve(const float pts[CURVE_POINTS])
+{
+    Byte a[2], out[80];
+    float orig[CURVE_POINTS], verify[CURVE_POINTS];
+    int i, prevMode = -1, wrote = 0, ok = 0;
     curveRestoreFailed = 0;
     if (!pts || !findKnownRazerDevice(connectedPid())) return 0;
     for (i = 0; i < CURVE_POINTS; i++) {
         if (!validCurveFloat(pts[i])) return 0;
     }
     if (!sensorNative(11, 0, &prevMode) || prevMode < 0 || prevMode > 3) return 0;
+    if (!readCustomCurve(orig)) return 0;
     a[0] = 0; a[1] = 3;
     if (!commandStatus(11, 0x11, a, 2, out, NULL)) goto cleanup;
-    for (start = 0; start < CURVE_POINTS; start += 16) {
-        chunk = CURVE_POINTS - start;
-        if (chunk > 16) chunk = 16;
-        a[0] = 1; a[1] = 3; a[2] = CURVE_POINTS; a[3] = (Byte)start; a[4] = (Byte)chunk;
-        for (i = 0; i < chunk; i++) memcpy(a + 5 + i * 4, &pts[start + i], 4);
-        if (!commandStatus(11, 0x13, a, 5 + chunk * 4, out, NULL)) goto cleanup;
-    }
+    if (!sendCustomCurveChunks(pts, &wrote, 1)) goto cleanup;
     if (!readCustomCurve(verify) || memcmp(verify, pts, CURVE_POINTS * sizeof(float)) != 0) goto cleanup;
     ok = 1;
 cleanup:
+    if (!ok && wrote) {
+        (void)sendCustomCurveChunks(orig, NULL, 0);
+        if (!readCustomCurve(verify) || memcmp(verify, orig, CURVE_POINTS * sizeof(float)) != 0)
+            curveRestoreFailed = 1;
+    }
     if (!restoreCurveMode(prevMode) && !restoreCurveMode(prevMode)) {
         curveRestoreFailed = 1;
         return 0;
     }
-    return ok;
+    return ok && !curveRestoreFailed;
 }
 
 int frameSyncIsD2Mode(unsigned char modeId)
@@ -1538,4 +1608,28 @@ int resetFrameSyncTelemetry(void)
     if (deviceAllowsSpiGen3()) return v4pResetFrameSyncTelemetry();
     if (!deviceAllowsSpi()) return 0;
     return commandStatus(11, 0x86, a, 4, out, NULL) && out[0] == 0xAA;
+}
+
+int readAuthFingerprint(AuthFingerprintInfo *info)
+{
+    Byte a[17], out[80];
+    int st = 0, i;
+    Byte x = 0xA5U, sum = 0U;
+    if (!info || (!deviceAllowsSpi() && !deviceAllowsSpiGen3() && !deviceAllowsSpiSync())) return 0;
+    memset(info, 0, sizeof *info);
+    memset(a, 0, sizeof a);
+    a[0] = 0x1F;
+    if (!commandStatus(11, 0x86, a, 17, out, &st) || st != 2 || out[0] != 0xAA) return 0;
+    if (out[1] != 'S' || out[2] != 'Y' || out[3] == 0) return 0;
+    for (i = 1; i <= 14; ++i) {
+        x ^= out[i];
+        sum = (Byte)(sum + out[i]);
+    }
+    if (out[15] != x || out[16] != sum) return 0;
+    info->verified = 1;
+    info->protoVer = out[3];
+    info->modelId  = out[4];
+    memcpy(info->author, out + 5, 10);
+    info->author[10] = 0;
+    return 1;
 }

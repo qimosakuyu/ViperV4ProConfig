@@ -21,6 +21,7 @@
 #define DEV_SPI_ALLOW        (1u << 8)  /* Verified Focus Pro Gen-1/Gen-2 family allowed for raw SPI (0B:86). */
 #define DEV_SPI_SYNC_ONLY    (1u << 10) /* Verified PAW3399 / Focus X 26K: Motion Sync (0D:48 bit 0) via 0B:86 only. */
 #define DEV_SPI_GEN3_V4P     (1u << 11) /* Viper V4 Pro Focus Pro 50K Gen-3 (00E5/00E6) livehook + Flash persist (Credit: Qiye-Theideamaker). */
+#define DEV_ASYM_LOD_26      (1u << 12) /* Verified 26-level Focus Pro / Focus X 33K asymmetric LOD (0B:05/85). */
 
 /* Polling-rate protocol strategy (orthogonal to maxPollingHz). */
 enum {

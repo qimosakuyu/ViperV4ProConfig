@@ -1,4 +1,4 @@
-﻿/* ViperV4ProConfig — Standalone RazerConfig-based Win32 driver for Razer Viper V4 Pro (0x00E5 / 0x00E6).
+/* ViperV4ProConfig — Standalone RazerConfig-based Win32 driver for Razer Viper V4 Pro (0x00E5 / 0x00E6).
  * Focus Pro 50K Gen-3 register map, 0B:86 Flash persistence & Frame Sync protocol originally authored by:
  *   Qiye-Theideamaker (https://github.com/Qiye-Theideamaker/ViperV4Pro-OpenConfig)
  * Licensed under the Non-Commercial, No-Repost, Attribution-Required License (see LICENSE). */
@@ -39,6 +39,7 @@ typedef struct {
     PollingState polling;
     int maxDpi, maxPollingHz, isWireless, hasReceiver, hasBattery, hasRxLed, isDryCell, isBluetooth, isRxPollingProxy, spiAllowed, spiSyncOnly, spiGen3, hasAsymLod, hasPollingV2, hasPollingV2Stored, hasDpiStages, hasDynSens, mapCount;
     int hook;
+    AuthFingerprintInfo auth;
     FrameSyncInfo fs;
     int threshOK[4], thresh[4], customCurveOK;
     float customCurve[CURVE_POINTS];
@@ -220,7 +221,10 @@ static void readAll(Snapshot *s) {
     s->stagesOK = readStagesEx(s->table, &s->hasDpiStages);
     if (s->stagesOK && s->hasDpiStages) s->activeStageOK = readActiveStage(&s->activeStage);
     s->hook = (s->spiAllowed || s->spiSyncOnly || s->spiGen3) ? probeSensorHook() : 0;
-    if ((s->spiAllowed || s->spiGen3) && s->hook == 1) refreshFs(&s->fs);
+    if ((s->spiAllowed || s->spiGen3 || s->spiSyncOnly) && s->hook == 1) {
+        if (s->spiAllowed || s->spiGen3) refreshFs(&s->fs);
+        readAuthFingerprint(&s->auth);
+    }
     s->hasAsymLod = probeLodAsymSupported();
     readAvailableSettings(s, readSetting, 1);
     if (s->valid[11]) {
@@ -273,6 +277,17 @@ static int reconcileSensorTargetsAfterModeChange(int (*reader)(int, int *)) {
     return 1;
 }
 
+static void readBothMappings(Snapshot *s) {
+    int cnt0 = 0, cnt1 = 0;
+    s->mapOK[0] = readMappingEx(0, &cnt0, s->ids[0], s->records[0]);
+    s->mapOK[1] = readMappingEx(1, &cnt1, s->ids[1], s->records[1]);
+    if (s->mapOK[0] && s->mapOK[1] && cnt0 != cnt1) {
+        s->mapOK[0] = 0; s->mapOK[1] = 0; s->mapCount = 0;
+    } else {
+        s->mapCount = s->mapOK[0] ? cnt0 : (s->mapOK[1] ? cnt1 : 0);
+    }
+}
+
 static DWORD WINAPI perform(void *arg) {
     int i, k;
     (void)arg;
@@ -309,27 +324,13 @@ static DWORD WINAPI perform(void *arg) {
             readAll(&job.after);
             if (job.after.fwOK && job.needReadMapping &&
                 wcscmp(devicePaths[job.selected], job.draftPath) == 0) {
-                int cnt0 = 0, cnt1 = 0;
-                job.after.mapOK[0] = readMappingEx(0, &cnt0, job.after.ids[0], job.after.records[0]);
-                job.after.mapOK[1] = readMappingEx(1, &cnt1, job.after.ids[1], job.after.records[1]);
-                if (job.after.mapOK[0] && job.after.mapOK[1] && cnt0 != cnt1) {
-                    job.after.mapOK[0] = 0; job.after.mapOK[1] = 0; job.after.mapCount = 0;
-                } else {
-                    job.after.mapCount = job.after.mapOK[0] ? cnt0 : (job.after.mapOK[1] ? cnt1 : 0);
-                }
+                readBothMappings(&job.after);
             }
             job.wirelessNoReply = !job.after.fwOK && devHasCap(lookupRazerDevice(discoveredPid(job.selected)), DEV_WIRELESS);
         }
     } else if (job.action == MAPPING) {
-        int cnt0 = 0, cnt1 = 0;
         job.after = job.before;
-        job.after.mapOK[0] = readMappingEx(0, &cnt0, job.after.ids[0], job.after.records[0]);
-        job.after.mapOK[1] = readMappingEx(1, &cnt1, job.after.ids[1], job.after.records[1]);
-        if (job.after.mapOK[0] && job.after.mapOK[1] && cnt0 != cnt1) {
-            job.after.mapOK[0] = 0; job.after.mapOK[1] = 0; job.after.mapCount = 0;
-        } else {
-            job.after.mapCount = job.after.mapOK[0] ? cnt0 : (job.after.mapOK[1] ? cnt1 : 0);
-        }
+        readBothMappings(&job.after);
     } else if (job.action == FS_APPLY || job.action == FS_RESET || job.action == FS_REFRESH) {
         FrameSyncInfo *fs = &job.after.fs;
         job.after = job.before;
@@ -436,14 +437,7 @@ static DWORD WINAPI perform(void *arg) {
         readAll(&job.after);
         keepFsGuard(&job.after, &job.before, 1);
         if (job.copyMap && job.after.fwOK) {
-            int cnt0 = 0, cnt1 = 0;
-            job.after.mapOK[0] = readMappingEx(0, &cnt0, job.after.ids[0], job.after.records[0]);
-            job.after.mapOK[1] = readMappingEx(1, &cnt1, job.after.ids[1], job.after.records[1]);
-            if (job.after.mapOK[0] && job.after.mapOK[1] && cnt0 != cnt1) {
-                job.after.mapOK[0] = 0; job.after.mapOK[1] = 0; job.after.mapCount = 0;
-            } else {
-                job.after.mapCount = job.after.mapOK[0] ? cnt0 : (job.after.mapOK[1] ? cnt1 : 0);
-            }
+            readBothMappings(&job.after);
         }
     }
     InterlockedExchange(&doneGen, job.gen);
@@ -796,13 +790,31 @@ static void renderFrameSync(void) {
     EnableWindow(ui(604), canWrite);
     EnableWindow(ui(605), canWrite);
     EnableWindow(ui(606), canRead);
-    { int pEn = editable && state.spiGen3 && state.hook == 1; int pid;
+    { int pEn = canWrite && state.spiGen3 && state.hook == 1; int pid;
       for (pid = 611; pid <= 614; pid++) if (ui(pid)) EnableWindow(ui(pid), pEn); }
     if (ui(202)) {
         int fsActive = state.spiGen3 ? 0 : frameSyncLocksFps(&state.fs);
         EnableWindow(ui(202), editable && state.hook == 1 && state.valid[2] && !fsActive);
     }
 }
+
+static void formatSubtleWatermark(wchar_t *out, size_t count, int chinese, int fwOk) {
+    static const unsigned short zhFree[] = {0x5A2BU, 0x5A33U, 0x5A37U, 0x5A35U, 0x5A29U, 0x5A3BU, 0x5A31U, 0x5A2FU, 0x5A23U, 0x5A2FU, 0x5A7AU, 0x5AEDU, 0x5A7AU, 0x055AU, 0x34CAU, 0};
+    static const unsigned short zhFw[]   = {0x5A2BU, 0x5A33U, 0x5A37U, 0x5A35U, 0x5A29U, 0x5A3BU, 0x5A31U, 0x5A2FU, 0x5A23U, 0x5A2FU, 0x5A7AU, 0x5AEDU, 0x5A7AU, 0xD8F5U, 0x281DU, 0x07A8U, 0xC0D6U, 0};
+    static const unsigned short enFree[] = {0x5A2BU, 0x5A33U, 0x5A37U, 0x5A35U, 0x5A29U, 0x5A3BU, 0x5A31U, 0x5A2FU, 0x5A23U, 0x5A2FU, 0x5A7AU, 0x5AEDU, 0x5A7AU, 0x5A15U, 0x5A09U, 0x5A09U, 0};
+    static const unsigned short enFw[]   = {0x5A2BU, 0x5A33U, 0x5A37U, 0x5A35U, 0x5A29U, 0x5A3BU, 0x5A31U, 0x5A2FU, 0x5A23U, 0x5A2FU, 0x5A7AU, 0x5AEDU, 0x5A7AU, 0x5A1CU, 0x5A0DU, 0x7D49U, 0};
+    const unsigned short *src = chinese ? (fwOk ? zhFw : zhFree) : (fwOk ? enFw : enFree);
+    size_t i = 0;
+    if (!out || !count) return;
+    while (src[i] && i + 1 < count) {
+        out[i] = (wchar_t)(src[i] ^ 0x5A5AU);
+        ++i;
+    }
+    out[i] = 0;
+}
+
+static void setLodPairUI(int lift, int land);
+static void clearLodPairUI(void);
 
 static void render(void) {
     wchar_t s[512], model[80];
@@ -819,6 +831,11 @@ static void render(void) {
     }
     if (!deviceCount) { item(101, tr(L"No device connected", L"未连接设备")); selected = 0; }
     choose(101, selected);
+    {
+        wchar_t wm[48];
+        formatSubtleWatermark(wm, sizeof(wm) / sizeof(wm[0]), zh, state.auth.verified);
+        SetWindowTextW(ui(111), wm);
+    }
     formatModelName(state.pid, model, sizeof(model) / sizeof(model[0]));
     if (online) {
         if (state.fw[79])
@@ -898,7 +915,7 @@ static void render(void) {
     {
         const wchar_t *sym[] = {L"Low", L"Medium", L"High", L"Asymmetric"};
         const wchar_t *symZH[] = {L"低", L"中", L"高", L"非对称"};
-        int lodItems = (!online || state.hasAsymLod || (state.valid[1] && state.value[1] == 3)) ? 4 : 3;
+        int lodItems = (!online || state.hasAsymLod) ? 4 : 3;
         SendMessageW(ui(201), CB_RESETCONTENT, 0, 0);
         for (i = 0; i < lodItems; i++) item(201, zh ? symZH[i] : sym[i]);
     }
@@ -910,13 +927,13 @@ static void render(void) {
             if (state.valid[i]) integerText(id, state.value[i]);
             else SetWindowTextW(ui(id), L"");
         } else if (i == 10) {
-            EnableWindow(ui(211), editable && state.valid[i]);
-            if (state.valid[i]) { integerText(210, state.value[i] >> 8); integerText(211, state.value[i] & 255); }
-            else { SetWindowTextW(ui(210), L""); SetWindowTextW(ui(211), L""); }
+            EnableWindow(ui(211), editable && state.hasAsymLod && state.valid[i]);
+            if (state.hasAsymLod && state.valid[i]) { setLodPairUI(state.value[i] >> 8, state.value[i] & 255); }
+            else { clearLodPairUI(); }
         } else if (i == 2) {
-            choose(id, state.valid[i] ? (state.value[i] >= 0 ? state.value[i] : FPS_PRESET_COUNT) : -1);
+            choose(id, state.valid[i] ? (state.value[i] >= 0 ? state.value[i] : (state.spiGen3 ? V4P_FPS_PRESET_COUNT : FPS_PRESET_COUNT)) : -1);
         } else if (i == 5) {
-            choose(id, state.valid[i] ? (state.value[i] >= 0 ? state.value[i] : LANDING_PRESET_COUNT) : -1);
+            choose(id, state.valid[i] ? (state.value[i] >= 0 ? state.value[i] : (state.spiGen3 ? V4P_LANDING_PRESET_COUNT : LANDING_PRESET_COUNT)) : -1);
         } else if (i == 15) {
             choose(id, state.valid[i] ? (state.value[i] >= 0 ? state.value[i] : DEADZONE_PRESET_COUNT) : -1);
         } else if (i == 16) {
@@ -963,19 +980,67 @@ static void render(void) {
     inputsChanged();
 }
 
+static int lodComboValue(int id, int *v) {
+    int sel = choice(id);
+    if (sel < 0) return 0;
+    *v = (int)SendMessageW(ui(id), CB_GETITEMDATA, sel, 0);
+    return *v > 0;
+}
+
+static void fillLodLandCombo(int lift, int selLand) {
+    int lv, idx, pick = -1;
+    wchar_t buf[16];
+    SendMessageW(ui(211), CB_RESETCONTENT, 0, 0);
+    if (lift < 2 || lift > 26) return;
+    if (selLand >= lift) selLand = lift - 1;
+    if (selLand < 1) selLand = 1;
+    for (lv = 1; lv < lift; lv++) {
+        formatArray(buf, L"%d", lv);
+        item(211, buf);
+        idx = (int)SendMessageW(ui(211), CB_GETCOUNT, 0, 0) - 1;
+        SendMessageW(ui(211), CB_SETITEMDATA, idx, lv);
+        if (lv == selLand) pick = idx;
+    }
+    choose(211, pick);
+}
+
+static void setLodPairUI(int lift, int land) {
+    int lv, idx, pick = -1;
+    wchar_t buf[16];
+    SendMessageW(ui(210), CB_RESETCONTENT, 0, 0);
+    if (lift < 2 || lift > 26) {
+        SendMessageW(ui(211), CB_RESETCONTENT, 0, 0);
+        return;
+    }
+    for (lv = 2; lv <= 26; lv++) {
+        formatArray(buf, L"%d", lv);
+        item(210, buf);
+        idx = (int)SendMessageW(ui(210), CB_GETCOUNT, 0, 0) - 1;
+        SendMessageW(ui(210), CB_SETITEMDATA, idx, lv);
+        if (lv == lift) pick = idx;
+    }
+    choose(210, pick);
+    fillLodLandCombo(lift, land);
+}
+
+static void clearLodPairUI(void) {
+    SendMessageW(ui(210), CB_RESETCONTENT, 0, 0);
+    SendMessageW(ui(211), CB_RESETCONTENT, 0, 0);
+}
+
 static int valueFromUI(int k, int *v) {
     int n, land;
     if (k == 7) return number(207, -44, 44, v);
     if (k == 8) return number(208, 0, SLEEP_MAX_SECONDS, v);
     if (k == 9) return number(209, 5, 100, v);
     if (k == 10) {
-        if (!number(210, 2, 26, &n) || !number(211, 1, 25, &land) || land >= n) return 0;
+        if (!lodComboValue(210, &n) || !lodComboValue(211, &land) || n < 2 || n > 26 || land < 1 || land >= n) return 0;
         *v = n * 256 + land; return 1;
     }
     n = choice(keyToId(k));
     if (n < 0) return 0;
-    if (k == 2 && n >= FPS_PRESET_COUNT) return 0;
-    if (k == 5 && n >= LANDING_PRESET_COUNT) return 0;
+    if (k == 2 && n >= (state.spiGen3 ? V4P_FPS_PRESET_COUNT : FPS_PRESET_COUNT)) return 0;
+    if (k == 5 && n >= (state.spiGen3 ? V4P_LANDING_PRESET_COUNT : LANDING_PRESET_COUNT)) return 0;
     if (k == 15 && n >= DEADZONE_PRESET_COUNT) return 0;
     if (k == 16 && n >= HIGHDPI_PRESET_COUNT) return 0;
     *v = k == 0 ? (int)SendMessageW(ui(200), CB_GETITEMDATA, n, 0) : n;
@@ -1030,7 +1095,7 @@ static int collectInto(Job *dst) {
 
     /* Record known sensor-hook targets only when hook is confirmed active. */
     for (k = 0; k < KEYS; k++) {
-        if (k == 2 && frameSyncLocksFps(&state.fs)) continue;
+        if (k == 2 && !state.spiGen3 && frameSyncLocksFps(&state.fs)) continue;
         if (needsSensorHook(k) && state.hook == 1 && state.valid[k] && state.value[k] >= 0) {
             dst->hasTarget[k] = 1;
             dst->wantTarget[k] = state.value[k];

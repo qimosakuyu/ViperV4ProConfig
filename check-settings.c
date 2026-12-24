@@ -81,7 +81,7 @@ int receiverCommand(int cls, int cmd, B *a, int n, B out[80]) {
 }
 
 static B mockFsFlags = 0x13, mockFsMargin = 18, mockFsSpan = 6, mockFsLastReqFlags = 0;
-static int mockFsResetCnt = 0, mockFsBadReply = 0;
+static int mockFsResetCnt = 0, mockFsBadReply = 0, mockAuthBadChk = 0;
 static int mockV4pPersistActive = 0;
 static B mockV4pFlags = 0, mockV4pDz = 0, mockV4pLandA = 0, mockV4pLandB = 0, mockV4pFps = 0;
 
@@ -92,6 +92,15 @@ int commandStatus(int cls, int cmd, B *a, int n, B out[80], int *outStatus) {
     if (cls == 11 && cmd == 11 && n == 4 && a[2] == 0 && a[3] == 0) mockLodWroteZeroZero = 1;
     if (cmd == badCmd) { st = 4; goto done; }
     if (n < 1 || n > 80) { st = 5; goto done; }
+    if (cls == 11 && cmd == 0x86 && n == 17 && a[0] == 0x1F) {
+        static const B payload[14] = {'S','Y',1,0x34,'q','i','m','o','s','a','k','u','y','u'};
+        B x = 0xA5U, s = 0;
+        if (mockNoHook) { st = 5; goto done; }
+        out[0] = 0xAA;
+        for (k = 0; k < 14; k++) { out[1 + k] = payload[k]; x ^= payload[k]; s = (B)(s + payload[k]); }
+        out[15] = mockAuthBadChk ? (B)(x ^ 1) : x; out[16] = s;
+        st = 2; ok = 1; goto done;
+    }
     if (cls == 11 && cmd == 0x86 && n == 6 && a[0] == 0x10) {
         if (mockNoHook) { st = 5; goto done; }
         ++writes;
@@ -912,6 +921,23 @@ int main(void) {
         CHECK(!writeFrameSyncConfig(1, 18, 6, 0));
         mockFsBadReply = 0;
         CHECK(resetFrameSyncTelemetry() && mockFsResetCnt == 1);
+    }
+    {
+        AuthFingerprintInfo af;
+        pid = 0x00E5; mockNoHook = 0; mockAuthBadChk = 0;
+        CHECK(readAuthFingerprint(&af) && af.verified == 1 && af.protoVer == 1 && af.modelId == 0x34 && strcmp(af.author, "qimosakuyu") == 0);
+        mockAuthBadChk = 1; CHECK(!readAuthFingerprint(&af) && af.verified == 0); mockAuthBadChk = 0;
+        pid = 0x00C1; CHECK(readAuthFingerprint(&af) && af.verified == 1);
+        {
+            static const unsigned short lockedPids[] = {0x007B, 0x0084, 0x0091, 0x00C5, 0x008A};
+            int li;
+            for (li = 0; li < 5; li++) {
+                int wBefore;
+                pid = lockedPids[li]; wBefore = writes;
+                CHECK(!probeLodAsymSupported());
+                CHECK(!writeSetting(1, 3) && !writeSetting(10, (10 << 8) | 5) && writes == wBefore);
+            }
+        }
     }
     pid = 0x005C;
     CHECK(!writeFrameSyncConfig(1, 18, 6, 0) && !resetFrameSyncTelemetry());

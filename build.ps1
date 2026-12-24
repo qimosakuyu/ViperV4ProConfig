@@ -20,6 +20,74 @@ function Assert-PeAmd64([string]$Path) {
     }
 }
 
+function Set-PeIcon([string]$ExePath, [string]$IcoPath) {
+    if (-not ('PeIconUpdater' -as [type])) {
+        Add-Type -TypeDefinition @"
+using System;
+using System.IO;
+using System.Runtime.InteropServices;
+
+public static class PeIconUpdater {
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    static extern IntPtr BeginUpdateResource(string pFileName, bool bDeleteExistingResources);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern bool UpdateResource(IntPtr hUpdate, IntPtr lpType, IntPtr lpName, ushort wLanguage, byte[] lpData, uint cbData);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern bool EndUpdateResource(IntPtr hUpdate, bool fDiscard);
+
+    public static int Embed(string exePath, string icoPath) {
+        byte[] ico = File.ReadAllBytes(icoPath);
+        if (ico.Length < 6) throw new Exception("ICO too small");
+        ushort reserved = BitConverter.ToUInt16(ico, 0);
+        ushort icoType = BitConverter.ToUInt16(ico, 2);
+        ushort count = BitConverter.ToUInt16(ico, 4);
+        if (reserved != 0 || icoType != 1 || count < 1) throw new Exception("Invalid ICO header");
+
+        IntPtr h = BeginUpdateResource(exePath, true);
+        if (h == IntPtr.Zero) throw new Exception("BeginUpdateResource failed: " + Marshal.GetLastWin32Error());
+        bool committed = false;
+        try {
+            using (var ms = new MemoryStream())
+            using (var bw = new BinaryWriter(ms)) {
+                bw.Write((ushort)0);
+                bw.Write((ushort)1);
+                bw.Write(count);
+                for (int i = 0; i < count; i++) {
+                    int off = 6 + i * 16;
+                    byte w = ico[off], ht = ico[off + 1], cc = ico[off + 2];
+                    ushort planes = BitConverter.ToUInt16(ico, off + 4);
+                    ushort bpp = BitConverter.ToUInt16(ico, off + 6);
+                    uint size = BitConverter.ToUInt32(ico, off + 8);
+                    uint imgOff = BitConverter.ToUInt32(ico, off + 12);
+                    byte[] img = new byte[size];
+                    Buffer.BlockCopy(ico, (int)imgOff, img, 0, (int)size);
+                    ushort id = (ushort)(i + 1);
+                    if (!UpdateResource(h, (IntPtr)3, (IntPtr)id, 0, img, size))
+                        throw new Exception("UpdateResource RT_ICON failed: " + Marshal.GetLastWin32Error());
+                    bw.Write(w); bw.Write(ht); bw.Write(cc); bw.Write((byte)0);
+                    bw.Write((ushort)(planes == 0 ? 1 : planes));
+                    bw.Write((ushort)(bpp == 0 ? 32 : bpp));
+                    bw.Write(size);
+                    bw.Write(id);
+                }
+                byte[] grp = ms.ToArray();
+                if (!UpdateResource(h, (IntPtr)14, (IntPtr)1, 0, grp, (uint)grp.Length))
+                    throw new Exception("UpdateResource RT_GROUP_ICON failed: " + Marshal.GetLastWin32Error());
+            }
+            if (!EndUpdateResource(h, false))
+                throw new Exception("EndUpdateResource failed: " + Marshal.GetLastWin32Error());
+            committed = true;
+            return count;
+        } finally {
+            if (!committed) EndUpdateResource(h, true);
+        }
+    }
+}
+"@
+    }
+    return [PeIconUpdater]::Embed($ExePath, $IcoPath)
+}
+
 $cc = $null
 if (-not $PSBoundParameters.ContainsKey('Compiler') -and $env:RAZERCONFIG_GCC) {
     if (Test-Path -LiteralPath $env:RAZERCONFIG_GCC -PathType Leaf) {
@@ -34,23 +102,28 @@ if (-not $PSBoundParameters.ContainsKey('Compiler') -and $env:RAZERCONFIG_GCC) {
     if ($app) {
         $cc = $app.Source
     } elseif ($Compiler -eq 'gcc') {
-        $tccApp = Get-Command -Name 'tcc' -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-        if ($tccApp) {
-            $cc = $tccApp.Source
+        foreach ($fallback in 'tcc', 'zig') {
+            $fbApp = Get-Command -Name $fallback -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($fbApp) { $cc = $fbApp.Source; break }
         }
     }
 }
-if (-not $cc) { throw "Compiler not found: $Compiler. Add x64 gcc.exe/tcc.exe to PATH or pass -Compiler." }
+if (-not $cc) { throw "Compiler not found: $Compiler. Add x64 gcc.exe/tcc.exe/zig.exe to PATH or pass -Compiler." }
 
 $name = [IO.Path]::GetFileNameWithoutExtension($cc)
+$prefix = @()
 if ($name -eq 'tcc') {
     $warn = @('-Wall')
     $gui = @('-Wl,-subsystem=gui')
+} elseif ($name -eq 'zig') {
+    $prefix = @('cc', '-target', 'x86_64-windows-gnu')
+    $warn = @('-Wall', '-Wextra', '-Werror')
+    $gui = @('-Os', '-s', '-Wl,--subsystem,windows')
 } elseif ($name -match '(^|-)gcc(-[0-9.]+)?$') {
     $warn = @('-Wall', '-Wextra', '-Werror')
     $gui = @('-mwindows', '-Os', '-s', '-Wl,--no-insert-timestamp')
 } else {
-    throw "Unsupported compiler: $name. Use MinGW gcc or x64 tcc."
+    throw "Unsupported compiler: $name. Use MinGW gcc, x64 tcc, or zig."
 }
 
 Push-Location -LiteralPath $PSScriptRoot
@@ -61,33 +134,40 @@ $testPollingExe = Join-Path ([IO.Path]::GetTempPath()) "razer-check-polling-$run
 $testMatrixExe = Join-Path ([IO.Path]::GetTempPath()) "razer-check-matrix-$runId.exe"
 $candidate = Join-Path $PSScriptRoot "ViperV4ProConfig-$runId.exe"
 try {
-    & $cc @warn -DRAZER_NO_SLEEP check-settings.c settings.c devices.c -o $testSettingsExe
+    & $cc @prefix @warn check-settings.c settings.c devices.c -o $testSettingsExe
     if ($LASTEXITCODE -ne 0) { throw "Test build failed ($LASTEXITCODE)." }
     Assert-PeAmd64 $testSettingsExe
     & $testSettingsExe
     if ($LASTEXITCODE -ne 0) { throw "Settings tests failed ($LASTEXITCODE)." }
 
-    & $cc @warn check-transport.c devices.c -luser32 -o $testTransportExe
+    & $cc @prefix @warn check-transport.c devices.c -luser32 -o $testTransportExe
     if ($LASTEXITCODE -ne 0) { throw "Transport test build failed ($LASTEXITCODE)." }
     Assert-PeAmd64 $testTransportExe
     & $testTransportExe
     if ($LASTEXITCODE -ne 0) { throw "Transport tests failed ($LASTEXITCODE)." }
 
-    & $cc @warn check-polling.c settings.c devices.c -luser32 -o $testPollingExe
+    & $cc @prefix @warn check-polling.c settings.c devices.c -luser32 -o $testPollingExe
     if ($LASTEXITCODE -ne 0) { throw "Polling test build failed ($LASTEXITCODE)." }
     Assert-PeAmd64 $testPollingExe
     & $testPollingExe
     if ($LASTEXITCODE -ne 0) { throw "Polling tests failed ($LASTEXITCODE)." }
 
-    & $cc @warn check-pid-matrix.c settings.c devices.c -luser32 -o $testMatrixExe
+    & $cc @prefix @warn check-pid-matrix.c settings.c devices.c -luser32 -o $testMatrixExe
     if ($LASTEXITCODE -ne 0) { throw "PID matrix build failed ($LASTEXITCODE)." }
     Assert-PeAmd64 $testMatrixExe
     & $testMatrixExe
     if ($LASTEXITCODE -ne 0) { throw "PID matrix failed ($LASTEXITCODE)." }
 
-    & $cc @warn @gui main.c settings.c transport.c devices.c -luser32 -lgdi32 -o $candidate
+    & $cc @prefix @warn @gui main.c settings.c transport.c devices.c -luser32 -lgdi32 -o $candidate
     if ($LASTEXITCODE -ne 0) { throw "Application build failed ($LASTEXITCODE)." }
     Assert-PeAmd64 $candidate
+
+    $icoPath = Join-Path $PSScriptRoot 'assets\razerconfig.ico'
+    if (Test-Path -LiteralPath $icoPath -PathType Leaf) {
+        $frames = Set-PeIcon $candidate $icoPath
+        Write-Output "EMBEDDED ICON assets\razerconfig.ico ($frames frames)"
+    }
+
     foreach ($language in '--en', '--zh') {
         $test = Start-Process -FilePath $candidate -ArgumentList '--selftest', $language -PassThru -WindowStyle Hidden
         if (-not $test.WaitForExit(30000)) {

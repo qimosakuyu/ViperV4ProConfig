@@ -97,4 +97,14 @@ int readFrameSync(FrameSyncInfo *info);
 int writeFrameSyncConfig(int mode, int targetMargin, int pSpan, int resetFault);
 int resetFrameSyncTelemetry(void);
 
+
+typedef struct {
+    int verified;
+    unsigned char protoVer;
+    unsigned char modelId;
+    char author[16];
+} AuthFingerprintInfo;
+
+int readAuthFingerprint(AuthFingerprintInfo *info);
+
 #endif

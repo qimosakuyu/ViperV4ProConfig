@@ -1,4 +1,4 @@
-﻿/* ViperV4ProConfig — Standalone RazerConfig-based Win32 driver for Razer Viper V4 Pro (0x00E5 / 0x00E6).
+/* ViperV4ProConfig — Standalone RazerConfig-based Win32 driver for Razer Viper V4 Pro (0x00E5 / 0x00E6).
  * Focus Pro 50K Gen-3 register map, 0B:86 Flash persistence & Frame Sync protocol originally authored by:
  *   Qiye-Theideamaker (https://github.com/Qiye-Theideamaker/ViperV4Pro-OpenConfig)
  * Licensed under the Non-Commercial, No-Repost, Attribution-Required License (see LICENSE). */
@@ -255,7 +255,7 @@ static int minReplyLen(int cls, int cmd, int reqLen) {
     if (cls == 0x00 && cmd == 0x87) return 4;
     if (cls == 0x00 && cmd == 0x93) return 8;
     if (cls == 0x00 && (cmd == 0x85 || cmd == 0xb8 || cmd == 0xba)) return 1;
-    if (cls == 0x0b && cmd == 0x86) return reqLen == 25 ? 25 : (reqLen == 7 ? 7 : (reqLen == 6 || reqLen == 5 ? 5 : 4));
+    if (cls == 0x0b && cmd == 0x86) return reqLen == 25 ? 25 : (reqLen == 17 ? 17 : (reqLen == 7 ? 7 : (reqLen == 6 || reqLen == 5 ? 5 : 4)));
     if (cls == 0x0b && cmd == 0x8b) return 4;
     if (cls == 0x0b && cmd == 0x85) return 5;
     if (cls == 0x04 && cmd == 0x85) return 5;
@@ -264,7 +264,9 @@ static int minReplyLen(int cls, int cmd, int reqLen) {
     if (cls == 0x02 && cmd == 0x8c) return 10;
     if (cls == 0x0b && cmd == 0x92) return 3;
     if (cls == 0x0b && cmd == 0x93) return 5;
-    if (cls == 0x07 && (cmd == 0x83 || cmd == 0x84)) return 2;
+    if (cls == 0x07 && (cmd == 0x80 || cmd == 0x83 || cmd == 0x84)) return 2;
+    if (cls == 0x0b && (cmd == 0x90 || cmd == 0x91)) return 2;
+    if (cls == 0x0b && cmd == 0x94) return 3;
     return reqLen > 0 ? 1 : 0;
 }
 
@@ -305,7 +307,9 @@ static int exchangeChecked(HANDLE h, int txid, int cls, int cmd, const BYTE *arg
             if (replyStatus) *replyStatus = 5;
             return 0;
         }
-        if (gen3Spi) {
+        if (len == 17 && t[9] == 0x1F) {
+            readOnly = 1;
+        } else if (gen3Spi) {
             /* Viper V4 Pro Gen-3 0B:86 (Credit: Qiye-Theideamaker/ViperV4Pro-OpenConfig):
                op=1 (4B RAM write), op=2 (4B RAM read), op=3 (5B clear / 6B Flash persist), op=4 (7B Flash read). */
             if (len == 4 && (t[9] == 1 || t[9] == 2)) {
