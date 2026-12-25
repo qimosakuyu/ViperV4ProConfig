@@ -44,8 +44,8 @@ static const RazerDeviceInfo knownDevices[] = {
     { 0x0078, L"Viper",                         0x1F, POLL_AUTO,     16000, 1000, 0 },
 
     /* DeathAdder series */
-    { 0x00BE, L"DeathAdder V4 Pro USB",         0x1F, POLL_V2_ONLY,  45000, 8000, C_U_HP_SPI | DEV_ASYM_LOD_26},
-    { 0x00BF, L"DeathAdder V4 Pro Wireless",    0x1F, POLL_V2_ONLY,  45000, 8000, C_W_HP_LED | DEV_SPI_ALLOW | DEV_ASYM_LOD_26},
+    { 0x00BE, L"DeathAdder V4 Pro USB",         0x1F, POLL_V2_ONLY,  45000, 8000, DEV_BATTERY | DEV_HYPERPOLLING | DEV_ASYM_LOD_26},
+    { 0x00BF, L"DeathAdder V4 Pro Wireless",    0x1F, POLL_V2_ONLY,  45000, 8000, C_W_HP_LED | DEV_ASYM_LOD_26},
     { 0x00B2, L"DeathAdder V3",                 0x1F, POLL_V2_ONLY,  30000, 8000, DEV_HYPERPOLLING | DEV_SPI_ALLOW | DEV_ASYM_LOD_26},
     { 0x00B6, L"DeathAdder V3 Pro USB",         0x1F, POLL_AUTO,     30000, 1000, C_U_BSPI | DEV_ASYM_LOD_26},
     { 0x00B7, L"DeathAdder V3 Pro Wireless",    0x1F, POLL_AUTO,     30000, 1000, C_W_SPI | DEV_ASYM_LOD_26},
