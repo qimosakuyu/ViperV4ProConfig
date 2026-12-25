@@ -569,8 +569,14 @@ static void done(void) {
             SetWindowTextW(ui(603), fsSpanText);
         }
         inputsChanged();
-        if (state.fs.uncertain) status(tr(L"Unconfirmed. Refresh Frame Sync before editing FPS.", L"写入结果未确认，请刷新帧同步遥测后再改帧率。"));
-        else status(job.fsOk ? tr(L"Frame Sync configuration applied.", L"硬件帧同步配置已写入并回读确认。") : tr(L"Frame Sync apply failed.", L"硬件帧同步配置写入失败。"));
+        {
+            int fsRbFail = lastPresetRollbackFailed();
+            clearPresetRollbackFailed();
+            if (state.fs.uncertain) status(tr(L"Unconfirmed. Refresh Frame Sync before editing FPS.", L"写入结果未确认，请刷新帧同步遥测后再改帧率。"));
+            else if (job.fsOk) status(tr(L"Frame Sync configuration applied.", L"硬件帧同步配置已写入并回读确认。"));
+            else if (fsRbFail) status(tr(L"Frame Sync apply failed and persist rollback failed; refresh before retrying.", L"硬件帧同步写入失败且持久化回滚未确认，请先刷新再重试。"));
+            else status(tr(L"Frame Sync apply failed.", L"硬件帧同步配置写入失败。"));
+        }
     } else if (action == FS_RESET) {
         renderFrameSync();
         syncFpsComboAfterFs();

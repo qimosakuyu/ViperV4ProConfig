@@ -547,11 +547,10 @@ static int v4pClearPersist(void)
     return v4pReadPersist(&act, NULL, NULL, NULL, NULL, NULL) && !act;
 }
 
-static void v4pRestorePersist(int hadPrev, int prevAct, Byte pf, Byte pdz, Byte pla, Byte plb, Byte pfps)
+static int v4pRestorePersist(int hadPrev, int prevAct, Byte pf, Byte pdz, Byte pla, Byte plb, Byte pfps)
 {
-    if (!hadPrev) return;
-    if (prevAct) v4pWritePersist(pf, pdz, pla, plb, pfps);
-    else v4pClearPersist();
+    if (!hadPrev) return 1;
+    return prevAct ? v4pWritePersist(pf, pdz, pla, plb, pfps) : v4pClearPersist();
 }
 
 static int v4pFpsModeToHz(int mode)
@@ -654,6 +653,7 @@ static int v4pReadSetting(int key, int *v)
 
 static int v4pWriteSetting(int key, int v)
 {
+    presetRollbackFailed = 0;
     if (key == 2) {
         int curHz, targetFps, tmpHz, ok, hadPrev = 0, prevAct = 0;
         Byte pf = 0, pdz = 0, pla = 0, plb = 0, pfps = 0;
@@ -675,7 +675,7 @@ static int v4pWriteSetting(int key, int v)
         if (!ok) return 0;
         tmpHz = (curHz == 8000) ? 4000 : ((curHz == 4000) ? 2000 : ((curHz == 2000) ? 1000 : 2000));
         if (!writePollingChecked(tmpHz, &ps)) {
-            v4pRestorePersist(hadPrev, prevAct, pf, pdz, pla, plb, pfps);
+            if (!v4pRestorePersist(hadPrev, prevAct, pf, pdz, pla, plb, pfps)) presetRollbackFailed = 1;
             return 0;
         }
         v4pSleepMs(180);
@@ -685,7 +685,7 @@ static int v4pWriteSetting(int key, int v)
             ok = writePollingChecked(curHz, NULL);
         }
         v4pSleepMs(240);
-        if (!ok) v4pRestorePersist(hadPrev, prevAct, pf, pdz, pla, plb, pfps);
+        if (!ok && !v4pRestorePersist(hadPrev, prevAct, pf, pdz, pla, plb, pfps)) presetRollbackFailed = 1;
         return ok;
     }
     if (key == 3 || key == 16) return 0;
@@ -807,7 +807,7 @@ static int v4pWriteFrameSyncConfig(int mode)
         ok &= spi(1, 7, 0x40, 0x41, NULL);
         ok &= v4pSpiWriteVerified(6, 0x53, 0x01);
         ok &= spi(1, 7, 0x40, 0x40, NULL);
-        if (!ok) v4pRestorePersist(hadPrev, prevAct, pf, pdz, pla, plb, pfps);
+        if (!ok && !v4pRestorePersist(hadPrev, prevAct, pf, pdz, pla, plb, pfps)) presetRollbackFailed = 1;
         return ok;
     } else {
         int oc16k = (mode == 2);
@@ -815,13 +815,13 @@ static int v4pWriteFrameSyncConfig(int mode)
         /* Anti-bounce: clear frameSyncOff in Flash FIRST, then soft-retrain 40-pulse lock */
         if (!v4pSyncPersistFromLive(1, oc16k, 1, 0, 0, 0)) return 0;
         if (!v4pEnsureLock(effectiveHz)) {
-            v4pRestorePersist(hadPrev, prevAct, pf, pdz, pla, plb, pfps);
+            if (!v4pRestorePersist(hadPrev, prevAct, pf, pdz, pla, plb, pfps)) presetRollbackFailed = 1;
             if (effectiveHz != curHz) (void)writePollingChecked(curHz, NULL);
             return 0;
         }
         ok &= v4pSpiWriteVerified(24, 0x41, oc16k ? 0x10 : 0x11);
         if (!ok) {
-            v4pRestorePersist(hadPrev, prevAct, pf, pdz, pla, plb, pfps);
+            if (!v4pRestorePersist(hadPrev, prevAct, pf, pdz, pla, plb, pfps)) presetRollbackFailed = 1;
             if (effectiveHz != curHz) (void)writePollingChecked(curHz, NULL);
         }
         return ok;
