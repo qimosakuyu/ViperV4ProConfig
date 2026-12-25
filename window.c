@@ -592,10 +592,11 @@ static void done(void) {
         inputsChanged();
         status(job.fsOk ? tr(L"Frame Sync telemetry refreshed.", L"硬件帧同步遥测已刷新。") : tr(L"Frame Sync telemetry read failed.", L"硬件帧同步遥测读取失败。"));
     } else if (action == APPLY_CONFIG) {
-        int rollbackWarn = lastPresetRollbackFailed() || lastLodRollbackFailed();
+        int rollbackWarn = lastPresetRollbackFailed() || lastLodRollbackFailed() || lastCurveRestoreFailed();
         int finalVerified = verifyFinalApplySnapshot(&job);
         clearPresetRollbackFailed();
         clearLodRollbackFailed();
+        clearCurveRestoreFailed();
         syncRatePersistState(&job, 1);
         if (!job.failed && finalVerified && state.fwOK && !ratePersistPending) {
             retainDormantSensorDrafts(&job);
@@ -679,6 +680,7 @@ static void handleControl(int id, int event) {
         if (!collect()) { status(tr(L"Check the highlighted values first.", L"输入值超出范围，请先修正。")); return; }
         clearPresetRollbackFailed();
         clearLodRollbackFailed();
+        clearCurveRestoreFailed();
         begin(APPLY_CONFIG); return;
     }
     if (id == 103 && event == BN_CLICKED) {

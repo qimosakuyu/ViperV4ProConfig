@@ -1056,6 +1056,7 @@ static int collectInto(Job *dst) {
     if (mapDirty && state.mapOK[0] && state.mapOK[1]) {
         dst->copyMap = 1; dst->layer = mapLayer; dst->targetRow = mapTarget; dst->sourceRow = mapDonor;
     }
+    if (effectiveCount < 0 || effectiveCount > 5) return 0;
     memcpy(dst->desiredTable, state.table, 38);
     dst->desiredTable[2] = (unsigned char)effectiveCount;
     for (k = 0; k < effectiveCount; k++) {

@@ -105,11 +105,12 @@ static int parseProfileFile(const wchar_t *path, int *outVer, int *outCount, int
     if (curve250Seen) *curve250Seen = 0;
     if (nodesSeen) *nodesSeen = 0;
     if (!f) return 0;
-    if (fseek(f, 0, SEEK_END) == 0) {
+    if (fseek(f, 0, SEEK_END) != 0) { fclose(f); return 0; }
+    {
         long fsz = ftell(f);
         if (fsz < 0 || fsz > 65536L) { fclose(f); return 0; }
-        fseek(f, 0, SEEK_SET);
     }
+    if (fseek(f, 0, SEEK_SET) != 0) { fclose(f); return 0; }
     if (!fgets(line, sizeof line, f)) { fclose(f); return 0; }
     len = strlen(line);
     while (len > 0 && (line[len - 1] == '\n' || line[len - 1] == '\r')) line[--len] = 0;
@@ -355,7 +356,7 @@ static int importProfileFromFile(const wchar_t *path, int *outSkippedHook, int *
                           &curve250Seen, curve250, &nodesSeen, curveNodes100)) return 0;
     for (i = 0; i < count; i++) {
         for (j = 0; j < 2; j++) {
-            if (axes[i][j] > maxDpi) axes[i][j] = maxDpi;
+            if (axes[i][j] > maxDpi) { axes[i][j] = maxDpi; skippedOpt = 1; }
         }
     }
     if (count > 1 && state.stagesOK && !state.hasDpiStages) {
@@ -448,7 +449,7 @@ static int importProfileFromFile(const wchar_t *path, int *outSkippedHook, int *
         if (!state.valid[i] || values[i] != state.value[i]) selectValue(i, values[i], 1);
         marks[i] = values[i] != state.value[i];
     }
-    if (seen[1] && values[1] == 3 && (!state.valid[10] || values[10] != state.value[10] || state.value[1] != 3)) marks[10] = 1;
+    if (seen[1] && values[1] == 3 && (state.value[1] != 3 || (seen[10] && (!state.valid[10] || values[10] != state.value[10])))) marks[10] = 1;
     importStageDraft(count, active, axes);
     for (i = 0; i < 4; i++) {
         if (appliedTh[i]) {

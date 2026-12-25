@@ -690,9 +690,15 @@ static int v4pWriteSetting(int key, int v)
     }
     if (key == 3 || key == 16) return 0;
     if (key == 4) {
+        int orig = 0;
         if (v != 0 && v != 1) return 0;
+        if (!v4pSpiRead(5, 0x44, &orig)) return 0;
         if (!v4pSpiModifyBits(5, 0x44, 0x40, v == 0 ? 0x40 : 0x00)) return 0;
-        return v4pSyncPersistFromLive(0, 0, 0, 0, 0, 0);
+        if (!v4pSyncPersistFromLive(0, 0, 0, 0, 0, 0)) {
+            if (!v4pSpiWriteVerified(5, 0x44, orig)) presetRollbackFailed = 1;
+            return 0;
+        }
+        return 1;
     }
     if (key == 5) {
         static const Byte lA[3] = {0x00, 0x02, 0x02};
@@ -702,10 +708,16 @@ static int v4pWriteSetting(int key, int v)
         if (!v4pSpiRead(12, 0x4D, &origA) || !v4pSpiRead(24, 0x54, &origB)) return 0;
         if (!v4pSpiWriteVerified(12, 0x4D, lA[v])) return 0;
         if (!v4pSpiWriteVerified(24, 0x54, lB[v])) {
-            v4pSpiWriteVerified(12, 0x4D, origA);
+            if (!v4pSpiWriteVerified(12, 0x4D, origA)) presetRollbackFailed = 1;
             return 0;
         }
-        return v4pSyncPersistFromLive(0, 0, 0, 0, 0, 0);
+        if (!v4pSyncPersistFromLive(0, 0, 0, 0, 0, 0)) {
+            int r1 = v4pSpiWriteVerified(12, 0x4D, origA);
+            int r2 = v4pSpiWriteVerified(24, 0x54, origB);
+            if (!r1 || !r2) presetRollbackFailed = 1;
+            return 0;
+        }
+        return 1;
     }
     if (key == 12) {
         int cur = 0;
@@ -713,18 +725,34 @@ static int v4pWriteSetting(int key, int v)
         if (!v4pSpiRead(0, 0x56, &cur)) return 0;
         if (cur != 0x00 && cur != 0x0D) return 0;
         if (!v4pSpiWriteVerified(0, 0x56, v ? 0x0D : 0x00)) return 0;
-        return v4pSyncPersistFromLive(0, 0, 0, 0, 0, 0);
+        if (!v4pSyncPersistFromLive(0, 0, 0, 0, 0, 0)) {
+            if (!v4pSpiWriteVerified(0, 0x56, cur)) presetRollbackFailed = 1;
+            return 0;
+        }
+        return 1;
     }
     if (key == 13) {
+        int orig = 0;
         if (v != 0 && v != 1) return 0;
+        if (!v4pSpiRead(0, 0x40, &orig)) return 0;
         if (!v4pSpiModifyBits(0, 0x40, 0x80, v ? 0x80 : 0x00)) return 0;
-        return v4pSyncPersistFromLive(0, 0, 0, 0, 0, 0);
+        if (!v4pSyncPersistFromLive(0, 0, 0, 0, 0, 0)) {
+            if (!v4pSpiWriteVerified(0, 0x40, orig)) presetRollbackFailed = 1;
+            return 0;
+        }
+        return 1;
     }
     if (key == 15) {
         static const Byte dzVals[3] = {0x00, 0x20, 0x28};
+        int orig = 0;
         if (v < 0 || v >= V4P_DEADZONE_PRESET_COUNT) return 0;
+        if (!v4pSpiRead(6, 0x6B, &orig)) return 0;
         if (!v4pSpiModifyBits(6, 0x6B, 0x3F, dzVals[v])) return 0;
-        return v4pSyncPersistFromLive(0, 0, 0, 0, 0, 0);
+        if (!v4pSyncPersistFromLive(0, 0, 0, 0, 0, 0)) {
+            if (!v4pSpiWriteVerified(6, 0x6B, orig)) presetRollbackFailed = 1;
+            return 0;
+        }
+        return 1;
     }
     return 0;
 }
