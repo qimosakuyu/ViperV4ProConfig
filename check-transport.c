@@ -295,6 +295,9 @@ int main(void) {
             mockFailGet = 0;
         }
 
+        /* L3 NULL-args guard on rateOnlyPacket */
+        CHECK(rateOnlyPacket(0x00E2, 0x40, 2, NULL) == 0);
+
         /* receiverCommandStatus on non-receiver device returns 0 and status 0 */
         activePid = 0x00B6; activeDev = lookupRazerDevice(0x00B6); activeTx = MOUSE_TX;
         {

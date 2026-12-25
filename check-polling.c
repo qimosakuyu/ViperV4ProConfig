@@ -46,6 +46,10 @@ static BOOLEAN WINAPI getReport(HANDLE h, void *buf, ULONG size) {
             savedWrites++;
             if(mode==4){r[1]=5;break;}
             if(mode==12 && last[2]!=0xff) break;
+            if(mode==15 || mode==16) {
+                if(runtime != last[10]) { saved=last[10]; runtime=last[10]; host=8000/saved; }
+                break;
+            }
             saved=last[10];
             if(mode==9 && saved==16) return FALSE; /* SET committed; GET ack lost */
             if (mode!=2 && runtime==saved) host=8000/saved;
@@ -74,10 +78,13 @@ static void rateCase(int pid,int model) {
         return;
     }
     if(model==8){runtime=16;host=500;}
+    if(model==16){runtime=16;saved=8;host=500;}
     if(!readSetting(0,&before) || before!=host) exit(2);
     ok=writeSetting(0,500);
     if(!readSetting(0,&after))exit(3);
-    if(model==9 || model==10)
+    if(model==15) expected=ok && after==500 && host==500 && saved==16 && writes==1;
+    else if(model==16) expected=ok && after==500 && host==500 && saved==16 && writes==3;
+    else if(model==9 || model==10)
         expected=!ok && after==before && host==before && runtime==8 && saved==(model==9?4:8);
     else if(model==11) expected=ok && after==500 && host==500 && writes==1;
     else if(model==12) expected=ok && after==500 && host==500 && saved==16 && writes==2;
@@ -111,7 +118,8 @@ static void rejectCase(int model, int change) {
 }
 int main(void){
     active=(HANDLE)(ULONG_PTR)1;api.set=setReport;api.get=getReport;
-    rateCase(0x00b2,1);rateCase(0x00c1,1);rateCase(0x00e5,1);
+    rateCase(0x00b2,1);rateCase(0x00c1,1);
+    rateCase(0x00e5,15);rateCase(0x00e6,15);rateCase(0x00e5,16);rateCase(0x00e6,16);
     rateCase(0x00c0,2);rateCase(0x00b7,2);rateCase(0x00a6,2);
     rateCase(0x00c1,3);rateCase(0x00c1,4);rateCase(0x00c1,5);
     rateCase(0x00c0,6);rateCase(0x00b7,7);rateCase(0x00c1,8);

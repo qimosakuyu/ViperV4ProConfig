@@ -85,7 +85,7 @@ static struct {
 } api;
 
 static CRITICAL_SECTION guard;
-static LONG guardState;
+static volatile LONG guardState;
 static HANDLE active = INVALID_HANDLE_VALUE;
 static int activePid, activeTx = MOUSE_TX, activeMouseOnlineFlag, lastStatus = ST_IO_ERROR, deviceCount;
 static const RazerDeviceInfo *activeDev;
@@ -129,8 +129,9 @@ wchar_t deviceNames[DEVICE_LIMIT][128];
 wchar_t devicePaths[DEVICE_LIMIT][512];
 
 static void enterTransport(void) {
-    while (InterlockedCompareExchange(&guardState, 1, 0) == 1) Sleep(0);
-    if (guardState == 1) {
+    LONG prev;
+    while ((prev = InterlockedCompareExchange(&guardState, 1, 0)) == 1) Sleep(0);
+    if (prev == 0) {
         InitializeCriticalSection(&guard);
         InterlockedExchange(&guardState, 2);
     }
@@ -278,8 +279,10 @@ static int matches(const BYTE *r, const BYTE *t) {
 /* Restricted models get only the polling payloads for their connection.
    Validate the transport packet independently of the UI / settings checks. */
 static int rateOnlyPacket(int pid, int cmd, int len, const BYTE *args) {
-    int code = args[1];
-    if (cmd != 0x40 || len != 2 || !code || code > 64 || (code & (code-1))) return 0;
+    int code;
+    if (cmd != 0x40 || len != 2 || !args) return 0;
+    code = args[1];
+    if (!code || code > 64 || (code & (code-1))) return 0;
     if (args[0] != 0 && !(pid == 0x00E3 && args[0] == 1)) return 0;
     switch (pid) {
     case 0x00E2: case 0x00E3: case 0x00F1: return 1;
@@ -376,6 +379,9 @@ static int exchangeChecked(HANDLE h, int txid, int cls, int cmd, const BYTE *arg
     }
     t[2] = (BYTE)txid; t[6] = (BYTE)len; t[7] = (BYTE)cls; t[8] = (BYTE)cmd;
     t[89] = packetXor(t);
+    {
+    int wireless = activeDev && devHasCap(activeDev, DEV_WIRELESS);
+    int maxPolls = wireless ? 8 : 5;
     for (attempt = 0; attempt < 3; ++attempt) {
         int busyReply = 0;
         if (replyStatus) *replyStatus = ST_IO_ERROR;
@@ -383,9 +389,9 @@ static int exchangeChecked(HANDLE h, int txid, int cls, int cmd, const BYTE *arg
             if (replyStatus) *replyStatus = ST_IO_ERROR;
             return 0;
         }
-        Sleep(attempt ? 65 : 30);
+        Sleep(attempt ? (wireless ? 80 : 65) : (wireless ? 50 : 30));
         matched = 0;
-        for (poll = 0; poll < 5; ++poll) {
+        for (poll = 0; poll < maxPolls; ++poll) {
             memset(r, 0, sizeof(r));
             if (!api.get(h, r, REPORT_BYTES)) {
                 if (replyStatus) *replyStatus = ST_IO_ERROR;
@@ -437,7 +443,7 @@ static int exchangeChecked(HANDLE h, int txid, int cls, int cmd, const BYTE *arg
                 if (replyStatus) *replyStatus = ST_IO_ERROR;
                 return 0;
             }
-            if (matched && r[1] != 1) break;
+            if (matched && r[1] != 0 && r[1] != 1) break;
             Sleep(15);
         }
         if (!matched && replyStatus) *replyStatus = ST_IO_ERROR;
@@ -454,9 +460,11 @@ static int exchangeChecked(HANDLE h, int txid, int cls, int cmd, const BYTE *arg
         if (dockBound) break; /* Do not resend to a potentially different peer. */
         if (busyReply) continue;
         if (!readOnly) break;
-        if (matched && r[1] != 1 && r[1] != 4) break;
+        if (matched && r[1] != 0 && r[1] != 1 && r[1] != 4) break;
         if (matched && r[1] == 1 && cls == 0x0b && cmd == 0x86) break;
     }
+    }
+    if (replyStatus && *replyStatus == 0) *replyStatus = ST_IO_ERROR;
     return 0;
 }
 

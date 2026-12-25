@@ -937,6 +937,11 @@ static int pairedRateSet(int pid)
     }
 }
 
+static int v4PersistFirstRate(int pid)
+{
+    return pid == 0x00E5 || pid == 0x00E6;
+}
+
 /* A positive request length identifies V2. Never fall back after an
    ambiguous transport failure, or mix read and write protocols. */
 static int readRatePath(const RazerDeviceInfo *dev, int *rate, int *len)
@@ -974,7 +979,7 @@ int readPollingState(PollingState *p)
     if (p->pid==0x00F1 && !(p->pairedPid=dockPeer())) return 0;
     if (!readRatePath(dev, &p->rate, &p->len)) return 0;
     if (p->pairedPid && dockPeer()!=p->pairedPid) return 0;
-    if (p->len && devHasCap(dev, DEV_WIRELESS) && !devHasCap(dev, DEV_POLL_ONLY)) {
+    if (p->len && (devHasCap(dev, DEV_WIRELESS) || p->pid == 0x00E5) && !devHasCap(dev, DEV_POLL_ONLY)) {
         int st = -1;
         if (!readPollingStoredV2(&p->stored, &p->rx, &st) && !isFallbackStatus(st)) return 0;
     }
@@ -1020,6 +1025,20 @@ static void restorePolling(const PollingState *prior, int target, int secondSent
 {
     int live = 0, stored = 0, restored = 0;
     if (connectedPid() != prior->pid) return;
+    if (v4PersistFirstRate(prior->pid) && !prior->pairedPid) {
+        int want = prior->stored ? prior->stored : prior->rate;
+        int wantCode = encodePollingV2Code(want);
+        if (!wantCode) return;
+        if ((readPollingV2Fixed(0, prior->len, &live, NULL) && live != want) ||
+            (secondAck || (readStoredOn(prior->rx, &stored, NULL) && stored == target && stored != want)))
+            (void)setRateCode(0, 1, wantCode);
+        if (readPollingV2Fixed(0, prior->len, &live, NULL) && live != want) {
+            (void)setRateCode(0, 0, wantCode);
+            (void)readPollingV2Fixed(0, prior->len, &live, NULL);
+        }
+        if (prior->stored) (void)readStoredOn(prior->rx, &stored, NULL);
+        return;
+    }
     if (readPollingV2Fixed(0, prior->len, &live, NULL) &&
         live == target && live != prior->rate &&
         (!prior->pairedPid || dockPeer()==prior->pairedPid)) {
@@ -1032,8 +1051,9 @@ static void restorePolling(const PollingState *prior, int target, int secondSent
         if (prior->stored != target &&
             (secondAck || (readStoredOn(prior->rx, &stored, NULL) && stored == target)))
             (void)setRateCode(prior->rx, 1, encodePollingV2Code(prior->stored));
-    } else if (secondSent && restored && pairedRateSet(prior->pid)) {
-        (void)setRateCode(prior->pid == 0x0091, 1, encodePollingV2Code(prior->rate));
+    } else if (secondSent && (restored || secondAck) && pairedRateSet(prior->pid)) {
+        int rcode = encodePollingV2Code(prior->rate);
+        if (rcode) (void)setRateCode(prior->pid == 0x0091, 1, rcode);
     }
     (void)readPollingV2Fixed(0, prior->len, &live, NULL);
     if (prior->stored) (void)readStoredOn(prior->rx, &stored, NULL);
@@ -1063,12 +1083,42 @@ int writePollingChecked(int value, const PollingState *baseline)
         if (value > 1000) return 0;
         if (old.rate == value) return 1;
         args[0] = (Byte)(1000 / value);
-        /* Single SET: a fresh matching readback can resolve a lost ACK. */
+        /* Single SET: a fresh matching readback can resolve a lost ACK (up to 6 retries for RF). */
         (void)commandStatus(0, 5, args, 1, out, NULL);
-        return readPollingLegacy(&actual, NULL) && actual == value;
+        for (attempt = 0; attempt < 6; ++attempt) {
+            if (readPollingLegacy(&actual, NULL) && actual == value) return 1;
+        }
+        return 0;
     }
     if (requiresSavedFF(dev->pid) && (!old.rx || !old.stored)) return 0;
     if (old.rate == value && (!old.stored || old.stored == value)) return 1;
+    if (v4PersistFirstRate(old.pid) && !old.pairedPid) {
+        int bump = (code == 4) ? 2 : 4;
+        if (!setRateCode(0, 1, code)) {
+            restorePolling(&old, value, 1, 0);
+            return 0;
+        }
+        for (attempt = 0; attempt < 6; ++attempt) {
+            if (readPollingV2Fixed(0, old.len, &actual, NULL) && actual == value &&
+                (!old.stored || (readStoredOn(old.rx, &stored, NULL) && stored == value)))
+                return 1;
+        }
+        /* Semi-synced recovery: bump runtime to a neighbor rate so selector=1 commits to Flash. */
+        if (setRateCode(0, 0, bump)) {
+            int bumpAck = setRateCode(0, 1, code);
+            if (bumpAck) {
+                for (attempt = 0; attempt < 6; ++attempt) {
+                    if (readPollingV2Fixed(0, old.len, &actual, NULL) && actual == value &&
+                        (!old.stored || (readStoredOn(old.rx, &stored, NULL) && stored == value)))
+                        return 1;
+                }
+            }
+            restorePolling(&old, value, 1, bumpAck);
+        } else {
+            restorePolling(&old, value, 1, 0);
+        }
+        return 0;
+    }
     pair = old.stored || pairedRateSet(old.pid);
     if (!(old.pairedPid ? setDockRateForPeer(old.pairedPid,code) : setRateCode(0,0,code))) {
         restorePolling(&old, value, 0, 0);
@@ -1213,7 +1263,7 @@ static int restoreLod(const LodSnapshot *before, const LodSnapshot *target,
         !(attemptedPair && sameLodPair(&now, target))) return 0;
     if (before->pairKnown && !sameLodPair(&now, before) && now.mode == 4 && before->lift > before->land) {
         (void)writeLodPair(before->lift, before->land, out);
-        if (!readLodSnapshot(&now, 0) || !sameLodMode(&now, target)) return 0;
+        if (!readLodSnapshot(&now, 0) || (!sameLodMode(&now, before) && !sameLodMode(&now, target))) return 0;
         if (!sameLodPair(&now, before) && !sameLodPair(&now, target)) return 0;
     }
     if (!sameLodMode(&now, before)) {
@@ -1353,7 +1403,9 @@ int readSetting(int key, int *v)
     }
     if (!commandStatus(7, key == 8 ? 0x83 : 0x81, a, key == 8 ? 2 : 1, out, NULL)) return 0;
     if (key == 8) {
-        *v = be16(out);
+        int sec = be16(out);
+        if (sec > SLEEP_MAX_SECONDS) return 0;
+        *v = sec;
     } else {
         int pct = (out[0] * 100 + 127) / 255;
         if (pct < BATTERY_LOW_MIN || pct > BATTERY_LOW_MAX) return 0;

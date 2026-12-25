@@ -339,6 +339,7 @@ int commandStatus(int cls, int cmd, B *a, int n, B out[80], int *outStatus) {
                 ++writes;
                 if (sel == 1 && failPersistRate) { st = 4; goto done; }
                 rates[sel] = a[1];
+                if (sel == 1 && (pid == 0x00E5 || pid == 0x00E6)) rates[0] = a[1];
             }
             st = 2; ok = 1;
             out[0] = (B)sel;

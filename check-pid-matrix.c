@@ -204,6 +204,11 @@ static BOOLEAN WINAPI replyFake(HANDLE h, void *buf, ULONG n) {
             if (tx!=(sel?secondTx:model->tx)) goto invalid;
             if (fault==15 && model->pid==0xf1) { p[1]=1; break; }
             if (sel) {
+                if (model->pid==0x00E5 || model->pid==0x00E6) {
+                    if (live!=code) { saved=code; live=code; endpoint=8000/code; }
+                    if (fault==1 && code==loseCode) return FALSE;
+                    break;
+                }
                 saved=code;
                 if (k!=DUAL && live==saved) endpoint=8000/code;
                 if (fault==1 && code==loseCode) return FALSE; /* lost ACK after SET */
@@ -258,8 +263,8 @@ static void runProfile(const Profile *f) {
         w=writes;
         CHECK(writePollingChecked(rates[i],&baseline));
         CHECK(readSetting(0,&rate) && rate==rates[i] && endpoint==rate && !bad);
-        CHECK(writes-w==(f->kind<=SINGLE?1:2));
-        CHECK(writeSetting(0,rate) && writes-w==(f->kind<=SINGLE?1:2));
+        CHECK(writes-w==((f->kind<=SINGLE || f->pid==0x00E5 || f->pid==0x00E6)?1:2));
+        CHECK(writeSetting(0,rate) && writes-w==((f->kind<=SINGLE || f->pid==0x00E5 || f->pid==0x00E6)?1:2));
         steps++;
     }
     if (f->pid==0xf1) {
@@ -341,7 +346,7 @@ static void runProfile(const Profile *f) {
 }
 static void faults(const Profile *f) {
     setup(f); fault=1;
-    CHECK(!writeSetting(0,500) && endpoint==1000 && live==8 && saved==8 && writes==4 && !bad);
+    CHECK(!writeSetting(0,500) && endpoint==1000 && live==8 && saved==8 && writes==((f->pid==0x00E5 || f->pid==0x00E6)?2:4) && !bad);
     if (f->kind==FF_SAVE) {
         setup(f); fault=2;
         CHECK(!writeSetting(0,500) && !writeSetting(0,1000) && !writes);
@@ -396,7 +401,7 @@ static void cross(const Profile *f, int from, int to, int lose) {
     fault=lose;
     int result=writePollingChecked(to,&prev);
     int expected=lose?from:to;
-    CHECK(result==!lose && !bad && writes==(lose?2:1)*(f->kind==SINGLE?1:2));
+    CHECK(result==!lose && !bad && writes==(lose?2:1)*((f->kind==SINGLE || f->pid==0x00E5 || f->pid==0x00E6)?1:2));
     CHECK(readPollingState(&now) && now.rate==expected && endpoint==expected);
     CHECK(live==8000/expected && (f->kind==SINGLE || saved==live) && (!prev.stored || now.stored==expected));
     if (lose) restored++; else normal++;
