@@ -9,7 +9,7 @@ Standalone, zero-bloat Win32 configuration utility for **Razer Viper V4 Pro** (`
 ## Attribution & License
 
 Focus Pro 50K Gen-3 sensor register map, `0B:86` Flash persistence (`op=3` / `op=4`), and Frame Sync protocol are originally authored by:
-- **Qiye-Theideamaker** — [ViperV4Pro-OpenConfig](https://github.com/Qiye-Theideamaker/ViperV4Pro-OpenConfig（共同作者 / Co-authors: Qiye-Theideamaker & loannes）)
+- **Qiye-Theideamaker** — [ViperV4Pro-OpenConfig](https://github.com/Qiye-Theideamaker/ViperV4Pro-OpenConfig)（共同作者 / Co-authors: Qiye-Theideamaker & loannes）
 
 This repository is distributed under the **Non-Commercial, No-Repost, Attribution-Required License** (see `LICENSE`).
 

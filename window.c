@@ -561,8 +561,8 @@ static void done(void) {
         wchar_t fsMarginText[32], fsSpanText[32];
         GetWindowTextW(ui(602), fsMarginText, 32);
         GetWindowTextW(ui(603), fsSpanText, 32);
-        renderFrameSync();
-        syncFpsComboAfterFs();
+        if (state.spiGen3) render();
+        else { renderFrameSync(); syncFpsComboAfterFs(); }
         if (!job.fsOk && isDeviceEditable() && state.fs.supported && job.before.fs.supported) {
             choose(601, fsChoice);
             SetWindowTextW(ui(602), fsMarginText);
@@ -578,8 +578,8 @@ static void done(void) {
             else status(tr(L"Frame Sync apply failed.", L"硬件帧同步配置写入失败。"));
         }
     } else if (action == FS_RESET) {
-        renderFrameSync();
-        syncFpsComboAfterFs();
+        if (state.spiGen3) render();
+        else { renderFrameSync(); syncFpsComboAfterFs(); }
         inputsChanged();
         if (state.fs.uncertain) status(tr(L"Unconfirmed. Refresh Frame Sync before editing FPS.", L"清零结果未确认，请刷新帧同步遥测后再改帧率。"));
         else status(job.fsOk ? tr(L"Frame Sync telemetry/fault reset.", L"硬件帧同步统计与故障标志已清零。") : tr(L"Frame Sync reset failed.", L"硬件帧同步清零失败。"));

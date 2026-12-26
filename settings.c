@@ -715,7 +715,7 @@ static int v4pWriteSetting(int key, int v)
         {
             int pSt = -1;
             hadPrev = v4pReadPersistStatus(&prevAct, &pf, &pdz, &pla, &plb, &pfps, &pSt);
-            if (!hadPrev && pSt != 5) return 0;
+            if (!hadPrev) return 0; /* Gen-3 FPS decoupling requires Block_A102 Flash */
         }
         ok = v4pSyncPersistFromLive(1, v == 4 ? 1 : 0,
                                     v == 4 ? 1 : 0, 0,
@@ -733,7 +733,10 @@ static int v4pWriteSetting(int key, int v)
             ok = writePollingChecked(curHz, NULL);
         }
         v4pSleepMs(240);
-        if (!ok && !v4pRestorePersist(hadPrev, prevAct, pf, pdz, pla, plb, pfps)) presetRollbackFailed = 1;
+        if (!ok) {
+            (void)v4pRestorePersist(hadPrev, prevAct, pf, pdz, pla, plb, pfps);
+            presetRollbackFailed = 1;
+        }
         return ok;
     }
     if (key == 3 || key == 16) return 0;
@@ -847,14 +850,21 @@ static int v4pWriteFrameSyncConfig(int mode)
     hadPrev = v4pReadPersistStatus(&prevAct, &pf, &pdz, &pla, &plb, &pfps, &pSt);
     if (!hadPrev && pSt != 5) return 0;
     if (mode == 0) {
-        /* Turn OFF Frame Sync -> Free Async mode */
+        /* Turn OFF Frame Sync -> Free Async mode (8K polling only; avoid clobbering 1K/2K/4K b24:41) */
+        int b7Unlocked = 0;
+        if (curHz != 8000) return 0;
         if (!v4pSyncPersistFromLive(1, 0, 1, 1, 0, 0)) return 0;
-        ok &= v4pSpiWriteVerified(24, 0x40, 0x00);
-        ok &= v4pSpiWriteVerified(24, 0x41, 0x11);
-        ok &= v4pSpiWriteVerified(24, 0x46, 0x00);
-        ok &= spi(1, 7, 0x40, 0x41, NULL);
-        ok &= v4pSpiWriteVerified(6, 0x53, 0x01);
-        ok &= spi(1, 7, 0x40, 0x40, NULL);
+        ok = 0;
+        if (v4pSpiWriteVerified(24, 0x40, 0x00) &&
+            v4pSpiWriteVerified(24, 0x41, 0x11) &&
+            v4pSpiWriteVerified(24, 0x46, 0x00) &&
+            (b7Unlocked = spi(1, 7, 0x40, 0x41, NULL)) &&
+            v4pSpiWriteVerified(6, 0x53, 0x01) &&
+            spi(1, 7, 0x40, 0x40, NULL)) {
+            b7Unlocked = 0;
+            ok = 1;
+        }
+        if (b7Unlocked) (void)spi(1, 7, 0x40, 0x40, NULL);
         if (!ok && !v4pRestorePersist(hadPrev, prevAct, pf, pdz, pla, plb, pfps)) presetRollbackFailed = 1;
         return ok;
     } else {
@@ -899,7 +909,11 @@ static int v4pResetFrameSyncTelemetry(void)
     ok &= v4pSpiModifyBits(6, 0x6B, 0x3F, 0x28);
     ok &= v4pSpiWriteVerified(12, 0x4D, 0x02);
     ok &= v4pSpiWriteVerified(24, 0x54, 0x20);
-    return ok;
+    if (!ok) {
+        if (!v4pRestorePersist(hadPrev, prevAct, pf, pdz, pla, plb, pfps)) presetRollbackFailed = 1;
+        return 0;
+    }
+    return 1;
 }
 
 
@@ -1452,8 +1466,14 @@ int readReceiverSlotVersions(Byte ver[8])
 
 static int readReceiverLed(int *v)
 {
-    Byte a[1] = {0}, out[80];
-    if (!devHasCap(lookupRazerDevice(connectedPid()), DEV_RX_LED)) return 0;
+    Byte a[3] = {0}, out[80];
+    int pid = connectedPid();
+    if (!devHasCap(lookupRazerDevice(pid), DEV_RX_LED)) return 0;
+    if (pid == 0x00E6) {
+        if (!receiverCommandStatus(7, 0x95, a, 3, out, NULL) || out[0] > 3) return 0;
+        *v = out[0];
+        return 1;
+    }
     if (!receiverCommandStatus(7, 0x90, a, 1, out, NULL) || out[0] > 3) return 0;
     *v = out[0];
     return 1;
@@ -1461,11 +1481,17 @@ static int readReceiverLed(int *v)
 
 static int writeReceiverLed(int v)
 {
-    Byte a[1], out[80];
-    int cur;
-    if (!devHasCap(lookupRazerDevice(connectedPid()), DEV_RX_LED)) return 0;
+    Byte a[3] = {0}, out[80];
+    int cur, pid = connectedPid();
+    if (!devHasCap(lookupRazerDevice(pid), DEV_RX_LED)) return 0;
     if (v < 0 || v > 3 || !readReceiverLed(&cur)) return 0;
     if (cur == v) return 1;
+    if (pid == 0x00E6) {
+        if (!receiverCommandStatus(7, 0x95, a, 3, out, NULL)) return 0;
+        a[0] = (Byte)v; a[1] = out[1]; a[2] = out[2];
+        if (!receiverCommandStatus(7, 0x15, a, 3, out, NULL)) return 0;
+        return readReceiverLed(&cur) && cur == v;
+    }
     a[0] = (Byte)v;
     if (!receiverCommandStatus(7, 0x10, a, 1, out, NULL)) return 0;
     return readReceiverLed(&cur) && cur == v;
@@ -1515,7 +1541,7 @@ int readSetting(int key, int *v)
     if (key != 8 && key != 9) return 0;
     {
         const RazerDeviceInfo *dev = lookupRazerDevice(connectedPid());
-        if (!devHasCap(dev, DEV_WIRELESS | DEV_BATTERY)) return 0;
+        if (!devHasCap(dev, DEV_BATTERY) || devHasCap(dev, DEV_POLL_ONLY)) return 0;
     }
     if (!commandStatus(7, key == 8 ? 0x83 : 0x81, a, key == 8 ? 2 : 1, out, NULL)) return 0;
     if (key == 8) {
@@ -1574,7 +1600,7 @@ int writeSetting(int key, int v)
     if (key == 0) return writePollingChecked(v, NULL);
     if (key == 8 || key == 9) {
         const RazerDeviceInfo *dev = lookupRazerDevice(connectedPid());
-        if (!devHasCap(dev, DEV_WIRELESS | DEV_BATTERY)) return 0;
+        if (!devHasCap(dev, DEV_BATTERY) || devHasCap(dev, DEV_POLL_ONLY)) return 0;
         if (key == 8 && (v < 0 || v > SLEEP_MAX_SECONDS)) return 0;
         if (key == 9 && (v < BATTERY_LOW_MIN || v > BATTERY_LOW_MAX)) return 0;
     }

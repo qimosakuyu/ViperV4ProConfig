@@ -102,6 +102,12 @@ static BOOLEAN WINAPI simulatedGet(HANDLE h, void *data, ULONG size) {
         r[1] = 1; r[6] = 81;
     } else if (reply == 25) {
         r[1] = 2; r[6] = 17; r[9] = 0xaa;
+    } else if (reply == 91) {
+        r[1] = 2; r[6] = 2; r[9] = 2;
+    } else if (reply == 92) {
+        r[1] = 2; r[6] = 2; r[9] = 2; r[10] = 1;
+    } else if (reply == 93) {
+        r[1] = 2; r[6] = 0;
     } else if (reply == 26) {
         r[1] = 2; r[6] = 16; r[9] = 0xaa;
     } else {
@@ -483,6 +489,16 @@ int main(void) {
       for(j=0;j<3;j++){activePid=ok[j];activeDev=lookupRazerDevice(activePid);packets=0;reply=25;CHECK(commandStatus(11,0x86,q,17,out,&st)&&packets==1&&st==2&&out[0]==0xaa);packets=0;reply=25;CHECK(!commandStatus(11,0x86,b16,16,out,&st)&&packets==0&&(st==5||st==-1));CHECK(!commandStatus(11,0x86,b18,18,out,&st)&&packets==0&&(st==5||st==-1));packets=0;reply=26;CHECK(!commandStatus(11,0x86,q,17,out,&st)&&packets==1&&st==-2);packets=0;reply=2;CHECK(!commandStatus(11,0x86,q,17,out,&st)&&packets==1&&st==5);}
       activePid=0x00FF;activeDev=lookupRazerDevice(activePid);packets=0;reply=25;CHECK(!commandStatus(11,0x86,q,17,out,&st)&&packets==0&&st==5);
       activePid=0x00C1;activeDev=lookupRazerDevice(activePid); }
-printf("PASS %d mock transport, TXID isolation, unknown read-only, short-reply (-2), I/O (-1) & BUSY checks.\n", checks);
+    /* L3-seal regressions: 07:95 3B, 02:84 dynamic count, 00:40 0B ACK */
+    {
+        BYTE ledQ[3] = {0}, mapQ[80] = {0}, pollSet[2] = {0, 1};
+        activePid = 0x00E6; activeDev = lookupRazerDevice(0x00E6);
+        packets = 0; reply = 91; CHECK(!receiverCommandStatus(7, 0x95, ledQ, 3, out, &st) && st == -2);
+        packets = 0; reply = 11; CHECK(receiverCommandStatus(7, 0x95, ledQ, 3, out, &st) && st == 2);
+        packets = 0; reply = 93; CHECK(commandStatus(0, 0x40, pollSet, 2, out, &st) && st == 2);
+        activePid = 0x00C1; activeDev = lookupRazerDevice(0x00C1);
+        packets = 0; reply = 92; CHECK(!commandStatus(2, 0x84, mapQ, 80, out, &st) && st == -2);
+    }
+    printf("PASS %d mock transport, TXID isolation, unknown read-only, short-reply (-2), I/O (-1) & BUSY checks.\n", checks);
     return 0;
 }

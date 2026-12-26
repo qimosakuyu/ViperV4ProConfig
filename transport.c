@@ -260,6 +260,7 @@ static int minReplyLen(int cls, int cmd, int reqLen) {
     if (cls == 0x00 && cmd == 0x87) return 4;
     if (cls == 0x00 && cmd == 0x93) return 8;
     if (cls == 0x00 && (cmd == 0x85 || cmd == 0xb8 || cmd == 0xba)) return 1;
+    if (cls == 0x00 && (cmd == 0x05 || cmd == 0x40)) return 0;
     if (cls == 0x0b && cmd == 0x86) return reqLen == 25 ? 25 : (reqLen == 17 ? 17 : (reqLen == 7 ? 7 : (reqLen == 6 || reqLen == 5 ? 5 : 4)));
     if (cls == 0x0b && cmd == 0x8b) return 4;
     if (cls == 0x0b && cmd == 0x85) return 5;
@@ -270,6 +271,7 @@ static int minReplyLen(int cls, int cmd, int reqLen) {
     if (cls == 0x0b && cmd == 0x92) return 3;
     if (cls == 0x0b && cmd == 0x93) return reqLen >= 5 ? reqLen : 5;
     if (cls == 0x07 && (cmd == 0x80 || cmd == 0x83 || cmd == 0x84)) return 2;
+    if (cls == 0x07 && cmd == 0x95) return 3;
     if (cls == 0x0b && (cmd == 0x90 || cmd == 0x91)) return 2;
     if (cls == 0x0b && cmd == 0x94) return 3;
     return reqLen > 0 ? 1 : 0;
@@ -457,7 +459,7 @@ static int exchangeChecked(HANDLE h, int txid, int cls, int cmd, const BYTE *arg
                     if (replyStatus) *replyStatus = ST_IO_ERROR;
                     return 0;
                 }
-                if (r[6] < (BYTE)minReplyLen(cls, cmd, len) || (cls == 0x0b && cmd == 0x85 && r[6] == 5 && r[11] == 4 && r[12] <= r[13])) {
+                if (r[6] < (BYTE)minReplyLen(cls, cmd, len) || (cls == 0x02 && cmd == 0x84 && r[9] <= 16 && r[6] < (BYTE)(1 + r[9])) || (cls == 0x0b && cmd == 0x85 && r[6] == 5 && r[11] == 4 && r[12] <= r[13])) {
                     if (replyStatus) *replyStatus = ST_SHORT_REPLY;
                     return 0;
                 }

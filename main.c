@@ -9,7 +9,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-enum { DONE = WM_APP + 1, TABGET = 0x130B, TBSETPOS = WM_USER + 5, TBPOS = WM_USER, TIMER_WATCH = 11 };
+enum { DONE = WM_APP + 1, TABGET = 0x130B, TBSETPOS = WM_USER + 5, TBPOS = WM_USER, TIMER_WATCH = 12 };
 enum Action { SCAN, OPEN_DEVICE, APPLY_CONFIG, MAPPING, FS_APPLY, FS_RESET, FS_REFRESH };
 
 static void formatWide(wchar_t *out, size_t count, const wchar_t *fmt, ...) {
@@ -217,7 +217,7 @@ static void readAll(Snapshot *s) {
         }
         return;
     }
-    if (s->isWireless || s->hasBattery) {
+    if (s->hasBattery && !devHasCap(findKnownRazerDevice(s->pid), DEV_POLL_ONLY)) {
         unsigned char args[4] = {0}, reply[80];
         if (command(7, 0x80, args, 2, reply)) s->battery = (reply[1] * 100 + 127) / 255;
         if (!s->isDryCell) readCharging(&s->charge);
@@ -392,7 +392,11 @@ static DWORD WINAPI perform(void *arg) {
         } else {
             job.fsOk = refreshFs(fs);
         }
-        if (!frameSyncLocksFps(fs) && job.after.hook == 1)
+        if (job.before.spiGen3 && (job.action == FS_APPLY || job.action == FS_RESET)) {
+            FrameSyncInfo savedFs = job.after.fs;
+            readAll(&job.after);
+            if (savedFs.uncertain) job.after.fs = savedFs;
+        } else if (!frameSyncLocksFps(fs) && job.after.hook == 1)
             job.after.valid[2] = readSetting(2, &job.after.value[2]);
     } else {
         job.modeChanged = 0;
