@@ -138,7 +138,7 @@ static int deviceAllowsSensorKey(const Snapshot *s, int k) {
     if (s->spiGen3) return k != 3 && k != 16;
     if (s->spiPaw3399) return k == 2 || k == 3 || k == 13;
     if (s->spiFocusX26k) return k == 2 || k == 13;
-    if (s->spiPmw3389) return k == 13;
+    if (s->spiPmw3389) return k == 12 || k == 13;
     return 0;
 }
 
@@ -147,6 +147,7 @@ static void readAvailableSettings(Snapshot *s, int (*reader)(int, int *), int fi
     for (k = firstKey; k < KEYS; k++) {
         if (k == 14 && !s->hasRxLed) { s->valid[k] = 0; continue; }
         if ((k == 8 || k == 9) && !s->isWireless && !s->hasBattery) { s->valid[k] = 0; continue; }
+        if (s->spiPmw3389 && (k == 1 || k == 7) && s->hook != 1) { s->valid[k] = 0; continue; }
         if (needsSensorHook(k) && !deviceAllowsSensorKey(s, k)) { s->valid[k] = 0; continue; }
         s->valid[k] = (!needsSensorHook(k) || s->hook == 1) && reader(k, &s->value[k]);
     }
@@ -566,14 +567,22 @@ static void populateSensorCombos(int isGen3) {
         item(220, tr(L"V4P Stock (40)", L"V4P 原厂 (40·防震强)"));
         item(220, tr(L"Unlisted / Keep current", L"未收录 / 保持原值"));
     } else {
-        item(202, L"20,000 FPS");
-        item(202, tr(L"13,000 FPS candidate", L"13,000 FPS 候选"));
-        item(202, tr(L"Dynamic", L"动态"));
-        item(202, tr(L"Factory high", L"出厂高帧"));
-        item(202, tr(L"FW high-frame", L"固件高帧"));
-        item(202, tr(L"FW high-CPI", L"固件高 CPI"));
-        item(202, tr(L"FW mode 2", L"固件模式 2"));
-        item(202, tr(L"FW low-power", L"固件低功耗"));
+        if (state.spiPaw3399) {
+            item(202, tr(L"PAW3399 High-Speed (0x2F)", L"PAW3399 高速有线档 (0x2F)"));
+            item(202, tr(L"PAW3399 Standard (0x32)", L"PAW3399 标准无线档 (0x32)"));
+        } else if (state.spiFocusX26k) {
+            item(202, tr(L"Focus X 26K High-FPS (0x29)", L"Focus X 26K 高帧竞技档 (0x29)"));
+            item(202, tr(L"Focus X 26K Standard (0x53)", L"Focus X 26K 标准省电档 (0x53)"));
+        } else {
+            item(202, L"20,000 FPS");
+            item(202, tr(L"13,000 FPS candidate", L"13,000 FPS 候选"));
+            item(202, tr(L"Dynamic", L"动态"));
+            item(202, tr(L"Factory high", L"出厂高帧"));
+            item(202, tr(L"FW high-frame", L"固件高帧"));
+            item(202, tr(L"FW high-CPI", L"固件高 CPI"));
+            item(202, tr(L"FW mode 2", L"固件模式 2"));
+            item(202, tr(L"FW low-power", L"固件低功耗"));
+        }
         item(202, tr(L"Custom / Unlisted", L"自定义配置"));
         item(205, tr(L"6.25 ms (Raw)", L"6.25 ms 极短"));
         item(205, tr(L"12.5 ms (Balanced)", L"12.5 ms 适中"));
@@ -1048,7 +1057,7 @@ static void clearLodPairUI(void) {
 
 static int valueFromUI(int k, int *v) {
     int n, land;
-    if (k == 7) return number(207, -44, 44, v);
+    if (k == 7) return number(207, state.spiPmw3389 ? -30 : -44, state.spiPmw3389 ? 30 : 44, v);
     if (k == 8) return number(208, 0, SLEEP_MAX_SECONDS, v);
     if (k == 9) return number(209, 5, 100, v);
     if (k == 10) {
@@ -1057,9 +1066,10 @@ static int valueFromUI(int k, int *v) {
     }
     n = choice(keyToId(k));
     if (n < 0) return 0;
+    if (k == 1 && state.spiPmw3389 && n == 1) return 0;
     if (k == 2 && n >= fpsPresetCountForState(&state)) return 0;
     if (k == 5 && n >= (state.spiGen3 ? V4P_LANDING_PRESET_COUNT : LANDING_PRESET_COUNT)) return 0;
-    if (k == 15 && n >= DEADZONE_PRESET_COUNT) return 0;
+    if (k == 15 && n >= (state.spiGen3 ? V4P_DEADZONE_PRESET_COUNT : DEADZONE_PRESET_COUNT)) return 0;
     if (k == 16 && n >= HIGHDPI_PRESET_COUNT) return 0;
     *v = k == 0 ? (int)SendMessageW(ui(200), CB_GETITEMDATA, n, 0) : n;
     return 1;

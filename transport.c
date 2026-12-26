@@ -352,8 +352,18 @@ static int exchangeChecked(HANDLE h, int txid, int cls, int cmd, const BYTE *arg
                 }
                 readOnly = t[9] == 2;
             } else if (len == 6 && t[9] == 3) {
+                int isClear = (t[10] == 0xFF && t[11] == 0 && t[12] == 0 && t[13] == 0 && t[14] == 0);
+                int isPersist = ((t[10] & ~0x1F) == 0 && t[11] <= 0x3F && t[14] <= 4);
+                if (!isClear && !isPersist) {
+                    if (replyStatus) *replyStatus = 5;
+                    return 0;
+                }
                 readOnly = 0;
             } else if (len == 7 && t[9] == 4) {
+                if (t[10] || t[11] || t[12] || t[13] || t[14] || t[15]) {
+                    if (replyStatus) *replyStatus = 5;
+                    return 0;
+                }
                 readOnly = 1;
             } else {
                 if (replyStatus) *replyStatus = 5;
@@ -367,7 +377,7 @@ static int exchangeChecked(HANDLE h, int txid, int cls, int cmd, const BYTE *arg
                 } else if (len == 4 && (t[9] == 1 || t[9] == 2)) {
                     allowedReg = (t[10] == 0 && t[11] < 0x7F && (t[9] == 1 || t[12] == 0));
                 }
-            } else if (len == 4 && (t[9] == 1 || t[9] == 2)) {
+            } else if (len == 4 && (t[9] == 1 || (t[9] == 2 && t[12] == 0))) {
                 if (paw3399Spi) {
                     allowedReg = (t[10] == 13 && t[11] == 0x48) ||
                                  (t[10] == 0  && t[11] == 0x40) ||

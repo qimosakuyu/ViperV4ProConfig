@@ -878,13 +878,18 @@ static int v4pWriteFrameSyncConfig(int mode)
 
 static int v4pResetFrameSyncTelemetry(void)
 {
-    int curHz = 0, ok = 1;
+    int curHz = 0, ok = 1, hadPrev = 0, prevAct = 0;
+    Byte pf = 0, pdz = 0, pla = 0, plb = 0, pfps = 0;
     PollingState ps;
     if (!deviceAllowsSpiGen3()) return 0;
     if (!readPollingState(&ps) || ps.rate <= 0) return 0;
     curHz = ps.rate;
+    hadPrev = v4pReadPersist(&prevAct, &pf, &pdz, &pla, &plb, &pfps);
     if (!v4pClearPersist()) return 0;
-    if (!v4pEnsureLock(curHz)) return 0;
+    if (!v4pEnsureLock(curHz)) {
+        if (!v4pRestorePersist(hadPrev, prevAct, pf, pdz, pla, plb, pfps)) presetRollbackFailed = 1;
+        return 0;
+    }
     ok &= v4pSpiWriteVerified(24, 0x41, 0x11);
     ok &= v4pSpiModifyBits(0, 0x40, 0x80, 0x80);
     ok &= v4pSpiWriteVerified(0, 0x56, 0x00);
@@ -1274,10 +1279,9 @@ static int readLod(int key, int *v)
     Byte out[80];
     if (key == 1 && deviceIsPmw3389()) {
         int val = 0;
-        if (spi(2, 0, 0x63, 0, &val) && (val == 2 || val == 3)) {
-            *v = (val == 2) ? 0 : 2;
-            return 1;
-        }
+        if (!spi(2, 0, 0x63, 0, &val) || (val != 2 && val != 3)) return 0;
+        *v = (val == 2) ? 0 : 2;
+        return 1;
     }
     if (!lodMode(out)) return 0;
     if (key == 1) {
@@ -1369,11 +1373,10 @@ static int setLod(int key, int v)
     if (key == 1 && deviceIsPmw3389()) {
         int cur = 0, next, chk = 0;
         if (v != 0 && v != 2) return 0;
-        if (spi(2, 0, 0x63, 0, &cur) && (cur == 2 || cur == 3)) {
-            next = (v == 0) ? 2 : 3;
-            return (next == cur || spi(1, 0, 0x63, next, &chk)) &&
-                   spi(2, 0, 0x63, 0, &chk) && chk == next;
-        }
+        if (!spi(2, 0, 0x63, 0, &cur) || (cur != 2 && cur != 3)) return 0;
+        next = (v == 0) ? 2 : 3;
+        return (next == cur || spi(1, 0, 0x63, next, &chk)) &&
+               spi(2, 0, 0x63, 0, &chk) && chk == next;
     }
     if (key == 10 && (!deviceAllowsAsymLod() || lift < 2 || lift > 26 || land < 1 || land >= lift)) return 0;
     if (!readLodSnapshot(&before, key == 1)) return 0;
@@ -1475,7 +1478,12 @@ int readSetting(int key, int *v)
     if (deviceAllowsSpiGen3() && ((key >= 2 && key <= 5) || key == 12 || key == 13 || key == 15 || key == 16)) return v4pReadSetting(key, v);
     if (key == 12 || key == 13) {
         int val;
-        if (key == 13 && deviceIsPmw3389()) {
+        if (deviceIsPmw3389()) {
+            if (key == 12) {
+                if (!spi(2, 0, 0x42, 0, &val)) return 0;
+                *v = (val >> 7) & 1;
+                return 1;
+            }
             if (!spi(2, 0, 0x10, 0, &val)) return 0;
             *v = ((val & 0x20) == 0);
             return 1;
@@ -1484,13 +1492,8 @@ int readSetting(int key, int *v)
         *v = key == 13 ? ((val >> 7) & 1) : (val == 0 ? 0 : val == 13 ? 1 : -1);
         return 1;
     }
-    if ((key == 6 || key == 7) && deviceIsPmw3389()) {
+    if (key == 7 && deviceIsPmw3389()) {
         int val = 0;
-        if (key == 6) {
-            if (!spi(2, 0, 0x42, 0, &val)) return 0;
-            *v = (val >> 7) & 1;
-            return 1;
-        }
         if (!spi(2, 0, 0x11, 0, &val)) return 0;
         val = (val < 128) ? val : val - 256;
         if (val < -30 || val > 30) return 0;
@@ -1534,8 +1537,15 @@ int writeSetting(int key, int v)
     if (deviceAllowsSpiGen3() && ((key >= 2 && key <= 5) || key == 12 || key == 13 || key == 15 || key == 16)) return v4pWriteSetting(key, v);
     if (key == 12 || key == 13) {
         int cur, next, check, reg = key == 12 ? 0x56 : 0x40;
-        if (key == 13 && deviceIsPmw3389()) {
-            if ((v != 0 && v != 1) || !spi(2, 0, 0x10, 0, &cur)) return 0;
+        if (deviceIsPmw3389()) {
+            if (v != 0 && v != 1) return 0;
+            if (key == 12) {
+                if (!spi(2, 0, 0x42, 0, &cur)) return 0;
+                next = (cur & 0x7F) | (v << 7);
+                return (next == cur || spi(1, 0, 0x42, next, &check)) &&
+                       spi(2, 0, 0x42, 0, &check) && check == next;
+            }
+            if (!spi(2, 0, 0x10, 0, &cur)) return 0;
             next = v ? (cur & ~0x20) : (cur | 0x20);
             return (next == cur || spi(1, 0, 0x10, next, &check)) &&
                    spi(2, 0, 0x10, 0, &check) && check == next;
@@ -1546,14 +1556,13 @@ int writeSetting(int key, int v)
         return (next == cur || spi(1, 0, reg, next, &check)) &&
                spi(2, 0, reg, 0, &check) && check == next;
     }
-    if ((key == 6 || key == 7) && deviceIsPmw3389()) {
-        int cur = 0, next, check = 0, reg = (key == 6) ? 0x42 : 0x11;
-        if (key == 6 && (v != 0 && v != 1)) return 0;
-        if (key == 7 && (v < -30 || v > 30)) return 0;
-        if (!spi(2, 0, reg, 0, &cur)) return 0;
-        next = (key == 6) ? ((cur & 0x7F) | (v << 7)) : (v & 0xFF);
-        return (next == cur || spi(1, 0, reg, next, &check)) &&
-               spi(2, 0, reg, 0, &check) && check == next;
+    if (key == 7 && deviceIsPmw3389()) {
+        int cur = 0, next, check = 0;
+        if (v < -30 || v > 30) return 0;
+        if (!spi(2, 0, 0x11, 0, &cur)) return 0;
+        next = v & 0xFF;
+        return (next == cur || spi(1, 0, 0x11, next, &check)) &&
+               spi(2, 0, 0x11, 0, &check) && check == next;
     }
     if (key == 1 || key == 10) return setLod(key, v);
     if (presetForKey(key)) {

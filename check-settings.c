@@ -1026,7 +1026,7 @@ int main(void) {
         pid = 0x0078; mockNoHook = 0;
         reg[0][0x10] = 0x20; reg[0][0x11] = 0x00; reg[0][0x42] = 0x00; reg[0][0x63] = 0x02;
         CHECK(readSetting(13, &tv) && tv == 0 && writeSetting(13, 1) && readSetting(13, &tv) && tv == 1 && (reg[0][0x10] & 0x20) == 0);
-        CHECK(readSetting(6, &tv) && tv == 0 && writeSetting(6, 1) && readSetting(6, &tv) && tv == 1 && (reg[0][0x42] & 0x80) == 0x80);
+        CHECK(readSetting(12, &tv) && tv == 0 && writeSetting(12, 1) && readSetting(12, &tv) && tv == 1 && (reg[0][0x42] & 0x80) == 0x80);
         CHECK(readSetting(7, &tv) && tv == 0 && writeSetting(7, -15) && readSetting(7, &tv) && tv == -15 && !writeSetting(7, 31));
         CHECK(readSetting(1, &tv) && tv == 0 && writeSetting(1, 2) && readSetting(1, &tv) && tv == 2 && !writeSetting(1, 1));
         CHECK(!readSetting(2, &tv) && !readSetting(3, &tv));

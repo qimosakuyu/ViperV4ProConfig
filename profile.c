@@ -39,12 +39,14 @@ static int profilePath(int save, wchar_t *path) {
 static int selectValue(int k, int v, int display) {
     int id = keyToId(k), i, count;
     if (k == 7 || k == 8 || k == 9) {
-        if ((k == 7 && (v < -44 || v > 44)) ||
+        int minA = state.spiPmw3389 ? -30 : -44, maxA = state.spiPmw3389 ? 30 : 44;
+        if ((k == 7 && (v < minA || v > maxA)) ||
             (k == 8 && (v < 0 || v > SLEEP_MAX_SECONDS)) ||
             (k == 9 && (v < 5 || v > 100))) return 0;
         if (display) integerText(id, v);
         return 1;
     }
+    if (k == 1 && state.spiPmw3389 && v == 1) return 0;
     if (k == 10) {
         int lift = v >> 8, land = v & 255;
         if (lift < 2 || lift > 26 || land < 1 || land >= lift) return 0;
@@ -53,7 +55,7 @@ static int selectValue(int k, int v, int display) {
     }
     if (k == 2 && (v < 0 || v >= fpsPresetCountForState(&state))) return 0;
     if (k == 5 && (v < 0 || v >= (state.spiGen3 ? V4P_LANDING_PRESET_COUNT : LANDING_PRESET_COUNT))) return 0;
-    if (k == 15 && (v < 0 || v >= DEADZONE_PRESET_COUNT)) return 0;
+    if (k == 15 && (v < 0 || v >= (state.spiGen3 ? V4P_DEADZONE_PRESET_COUNT : DEADZONE_PRESET_COUNT))) return 0;
     if (k == 16 && (v < 0 || v >= HIGHDPI_PRESET_COUNT)) return 0;
     count = (int)SendMessageW(ui(id), CB_GETCOUNT, 0, 0);
     for (i = 0; i < count; i++)
