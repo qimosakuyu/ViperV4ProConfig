@@ -177,7 +177,7 @@ int main(void) {
         const RazerDeviceInfo *hp = lookupRazerDevice(0x00B3);
         const RazerDeviceInfo *v3p = lookupRazerDevice(0x00C1);
         CHECK(findKnownRazerDevice(0x00FF) == NULL && unk->defaultTx == 0x1F &&
-              unk->pollingProto == POLL_AUTO && unk->maxDpi == 35000 && unk->maxPollingHz == 8000 &&
+              unk->pollingProto == POLL_AUTO && unk->maxDpi == 16000 && unk->maxPollingHz == 8000 &&
               unk->caps == 0);
         CHECK(dav3 && !devHasCap(dav3, DEV_WIRELESS | DEV_RECEIVER | DEV_BATTERY) &&
               dav3->pollingProto == POLL_V2_ONLY && devHasCap(dav3, DEV_HYPERPOLLING | DEV_SPI_ALLOW) &&

@@ -486,7 +486,7 @@ static int exchangeChecked(HANDLE h, int txid, int cls, int cmd, const BYTE *arg
                 return 0;
             }
             if (matched && r[1] != 0 && r[1] != 1) break;
-            Sleep(15);
+            if (poll + 1 < maxPolls) Sleep(15);
         }
         if (!matched && replyStatus) *replyStatus = ST_IO_ERROR;
         /* Standard Razer BUSY (status 1) on wireless/HyperPolling dongles requires re-sending SetFeature. */

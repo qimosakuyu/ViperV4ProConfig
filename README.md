@@ -9,7 +9,7 @@ Standalone, zero-bloat Win32 configuration utility for **Razer Viper V4 Pro** (`
 ## Attribution & License
 
 Focus Pro 50K Gen-3 sensor register map, `0B:86` Flash persistence (`op=3` / `op=4`), and Frame Sync protocol are originally authored by:
-- **Qiye-Theideamaker** — [ViperV4Pro-OpenConfig](https://github.com/Qiye-Theideamaker/ViperV4Pro-OpenConfig)
+- **Qiye-Theideamaker** — [ViperV4Pro-OpenConfig](https://github.com/Qiye-Theideamaker/ViperV4Pro-OpenConfig（共同作者 / Co-authors: Qiye-Theideamaker & loannes）)
 
 This repository is distributed under the **Non-Commercial, No-Repost, Attribution-Required License** (see `LICENSE`).
 
@@ -51,9 +51,9 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 - **离线构建与自检**：在仓库根目录运行 `powershell -ExecutionPolicy Bypass -File .\build.ps1`，全流程使用离线 Mock 传输层，不触碰任何物理鼠标硬件。
 
 <!-- LEGAL-NOTICE:START -->
-## 免责与合规边界 / Disclaimer & Boundaries
-- **非官方与商标 / Non-Affiliation**：独立社区项目，与 Razer Inc. 无关联或背书，商标归原权利人所有；依据本仓 [LICENSE](LICENSE)（非商用许可）按原样（AS-IS）提供，底层配置写入风险自担。
-- **纯用户态与反作弊边界 / User-Mode HID Only**：仅通过标准用户态 HID/WinUSB 读写设备参数，零内核驱动、零游戏进程注入/内存读写、零宏或自动化；建议写入板载后完全退出程序再启动竞技游戏，反作弊与赛事合规由用户自负。
-- **免费防骗 / Free & Anti-Scam**：完整源码与官方发布包均在 GitHub 免费获取，严禁商用与二手平台付费倒卖；第三方渠道文件不保证未被篡改，作者不提供付费售后。
+## 安全红线与免责声明 / Safety Redline & Disclaimer
+- **使用前自检 / Pre-Use Check**：修改底层寄存器前请先导出配置备份；知晓非官方工具可能影响保修，风险自担。
+- **非官方与零原厂二进制 / Non-Affiliation & No Binaries**：独立社区研究项目，与 Razer Inc. 及 PixArt Imaging 无隶属关系，不含亦不分发任何受版权保护的原厂固件镜像；依据本仓 [LICENSE](LICENSE)（非商用许可）按原样（AS-IS）提供，反作弊与赛事合规由用户自负。
+- **免费防骗 / Free & Anti-Scam**：完整源码与脚本均在 GitHub 免费获取，严禁商用与二手平台付费倒卖；作者不提供付费售后，请警惕二次打包篡改。
 - **权利人通道与完整条款 / Contact & Full Terms**：权利人如有异议请通过 [GitHub Issues](https://github.com/qimosakuyu/ViperV4ProConfig/issues) 联系核实处理；完整条款见 [DISCLAIMER.md](https://github.com/qimosakuyu/qimosakuyu/blob/main/DISCLAIMER.md)。
 <!-- LEGAL-NOTICE:END -->

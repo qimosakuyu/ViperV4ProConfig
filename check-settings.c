@@ -1038,6 +1038,8 @@ int main(void) {
         CHECK(!readSetting(2, &tv));
         mockV4pFps = 0;
     }
+    /* L3 unknown-PID safety cap regression */
+    CHECK(lookupRazerDevice(0xFFFF)->maxDpi == 16000);
     printf("PASS %d offline checks; transport is a mock, no HID.\n", sent);
     return 0;
 }

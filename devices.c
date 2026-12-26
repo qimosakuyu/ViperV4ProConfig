@@ -133,7 +133,7 @@ static const RazerDeviceInfo knownDevices[] = {
 };
 
 static const RazerDeviceInfo genericDevice = {
-    0, L"Razer Mouse", 0x1F, POLL_AUTO, 35000, 8000, 0
+    0, L"Razer Mouse", 0x1F, POLL_AUTO, 16000, 8000, 0
 };
 
 const RazerDeviceInfo *findKnownRazerDevice(int pid)
