@@ -1,6 +1,6 @@
 /* ViperV4ProConfig — Standalone RazerConfig-based Win32 driver for Razer Viper V4 Pro (0x00E5 / 0x00E6).
  * Focus Pro 50K Gen-3 register map, 0B:86 Flash persistence & Frame Sync protocol originally authored by:
- *   Qiye-Theideamaker (https://github.com/Qiye-Theideamaker/ViperV4Pro-OpenConfig)
+ *   Qiye-Theideamaker & loannes (https://github.com/Qiye-Theideamaker/ViperV4Pro-OpenConfig)
  * Licensed under the Non-Commercial, No-Repost, Attribution-Required License (see LICENSE). */
 #ifndef RAZER_CONFIG_DEVICES_H
 #define RAZER_CONFIG_DEVICES_H
@@ -20,7 +20,7 @@
 #define DEV_POLL_ONLY        (1u << 9) /* Only verified polling SETs, no profile or other writes. */
 #define DEV_SPI_ALLOW        (1u << 8)  /* Verified Focus Pro Gen-1/Gen-2 family allowed for raw SPI (0B:86). */
 #define DEV_SPI_PAW3399      (1u << 10) /* Verified PAW3399 (007A/7B/7C/7D/84/91): 0D:48, 00:40, 07:42 via 0B:86. */
-#define DEV_SPI_GEN3_V4P     (1u << 11) /* Viper V4 Pro Focus Pro 50K Gen-3 (00E5/00E6) livehook + Flash persist (Credit: Qiye-Theideamaker). */
+#define DEV_SPI_GEN3_V4P     (1u << 11) /* Viper V4 Pro Focus Pro 50K Gen-3 (00E5/00E6) livehook + Flash persist (Credit: Qiye-Theideamaker & loannes). */
 #define DEV_ASYM_LOD_26      (1u << 12) /* Verified 26-level Focus Pro / Focus X 33K asymmetric LOD (0B:05/85). */
 #define DEV_SPI_FOCUSX26K    (1u << 13) /* Verified Focus X 26K (00C4/00C5): 00:40, 07:42, 06:62 via 0B:86. */
 #define DEV_SPI_PMW3389      (1u << 14) /* Verified PMW3389 (0078 Viper): bank 0 reg < 0x7F via 0B:86. */

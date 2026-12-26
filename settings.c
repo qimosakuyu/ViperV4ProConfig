@@ -1,6 +1,6 @@
 /* ViperV4ProConfig — Standalone RazerConfig-based Win32 driver for Razer Viper V4 Pro (0x00E5 / 0x00E6).
  * Focus Pro 50K Gen-3 register map, 0B:86 Flash persistence & Frame Sync protocol originally authored by:
- *   Qiye-Theideamaker (https://github.com/Qiye-Theideamaker/ViperV4Pro-OpenConfig)
+ *   Qiye-Theideamaker & loannes (https://github.com/Qiye-Theideamaker/ViperV4Pro-OpenConfig)
  * Licensed under the Non-Commercial, No-Repost, Attribution-Required License (see LICENSE). */
 /* Verified read-before-write / read-after-write settings layer. */
 #include <string.h>
@@ -517,7 +517,7 @@ static int deviceAllowsSpiGen3(void)
 }
 
 /* Viper V4 Pro Focus Pro 50K Gen-3 0B:86 Flash persistence & Frame Sync helpers.
- * Protocol & register map credit: Qiye-Theideamaker (https://github.com/Qiye-Theideamaker/ViperV4Pro-OpenConfig). */
+ * Protocol & register map credit: Qiye-Theideamaker & loannes (https://github.com/Qiye-Theideamaker/ViperV4Pro-OpenConfig). */
 static int v4pSpiRead(int bank, int reg, int *val)
 {
     return spi(2, bank, reg, 0, val);

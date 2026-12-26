@@ -9,7 +9,7 @@ Standalone, zero-bloat Win32 configuration utility for **Razer Viper V4 Pro** (`
 ## Attribution & License
 
 Focus Pro 50K Gen-3 sensor register map, `0B:86` Flash persistence (`op=3` / `op=4`), and Frame Sync protocol are originally authored by:
-- **Qiye-Theideamaker** — [ViperV4Pro-OpenConfig](https://github.com/Qiye-Theideamaker/ViperV4Pro-OpenConfig)（共同作者 / Co-authors: Qiye-Theideamaker & loannes）
+- **Qiye-Theideamaker & loannes** — [ViperV4Pro-OpenConfig](https://github.com/Qiye-Theideamaker/ViperV4Pro-OpenConfig)（共同作者 / Co-authors: Qiye-Theideamaker & loannes）
 
 This repository is distributed under the **Non-Commercial, No-Repost, Attribution-Required License** (see `LICENSE`).
 
@@ -43,7 +43,7 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 
 **ViperV4ProConfig** 是面向 **雷蛇毒蝰 V4 Pro**（`0x00E5` 有线 / `0x00E6` 无线）及多款雷蛇鼠标的独立轻量 Win32 驱动工具，无需安装雷云即可管理 DPI、回报率、非对称静默高度、按键映射与传感器高级参数。
 
-- **协议致谢**：Focus Pro 50K Gen-3 传感器寄存器映射、`0B:86` Flash 持久化（`op=3`/`op=4`）与帧同步协议原作者为 **Qiye-Theideamaker**（`ViperV4Pro-OpenConfig`），本仓遵循署名、非商用、禁止二次搬运协议（详见 `LICENSE`）。
+- **协议致谢**：Focus Pro 50K Gen-3 传感器寄存器映射、`0B:86` Flash 持久化（`op=3`/`op=4`）与帧同步协议原作者为 **Qiye-Theideamaker & loannes**（`ViperV4Pro-OpenConfig`），本仓遵循署名、非商用、禁止二次搬运协议（详见 `LICENSE`）。
 - **传感器分级门禁**：
   - `0x00E5 / 0x00E6`（Focus Pro 50K Gen-3）：支持 6 字节统一 `op=3` 写入/清除持久化、`op=4` 读取越界校验及写后回读核验。
   - `0x00B3 / 0x00A4`（8K 代理接收器）：取消无条件 SPI 放行，改为 `probeSensorHook` 动态探测通过后才解锁。

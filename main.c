@@ -1,6 +1,6 @@
 /* ViperV4ProConfig — Standalone RazerConfig-based Win32 driver for Razer Viper V4 Pro (0x00E5 / 0x00E6).
  * Focus Pro 50K Gen-3 register map, 0B:86 Flash persistence & Frame Sync protocol originally authored by:
- *   Qiye-Theideamaker (https://github.com/Qiye-Theideamaker/ViperV4Pro-OpenConfig)
+ *   Qiye-Theideamaker & loannes (https://github.com/Qiye-Theideamaker/ViperV4Pro-OpenConfig)
  * Licensed under the Non-Commercial, No-Repost, Attribution-Required License (see LICENSE). */
 #include "app.h"
 #include "settings.h"
@@ -748,8 +748,8 @@ static void renderFrameSync(void) {
         SetWindowTextW(ui(602), L"-");
         SetWindowTextW(ui(603), L"-");
         SetWindowTextW(ui(600), canWrite
-            ? tr(L"Viper V4 Pro Gen-3 Livehook detected (Credit: Qiye-Theideamaker). Saved to onboard Flash.",
-                 L"已检测到毒蝰 V4 Pro Gen-3 固件（原作者 Qiye-Theideamaker）。修改自动写入板载 Flash，Reset 按钮可恢复原厂基线。")
+            ? tr(L"Viper V4 Pro Gen-3 Livehook detected (Credit: Qiye-Theideamaker & loannes). Saved to onboard Flash.",
+                 L"已检测到毒蝰 V4 Pro Gen-3 固件（原作者 Qiye-Theideamaker & loannes）。修改自动写入板载 Flash，Reset 按钮可恢复原厂基线。")
             : tr(L"Viper V4 Pro Gen-3 Livehook detected (read-only mode).",
                  L"已检测到毒蝰 V4 Pro Gen-3 固件（当前为只读模式）。"));
         formatArray(tel,

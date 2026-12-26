@@ -6,9 +6,9 @@
 - **适用型号 / Supported Models**: Razer Viper V4 Pro（毒蝰 V4 Pro），USB PID 0x00E5 / 无线 PID 0x00E6 / Razer Viper V4 Pro (USB PID 0x00E5 / Wireless PID 0x00E6)
 - **光学传感器 / Optical Sensor**: Focus Pro 50K Gen-3 (Chip ID 0x5A)
 - **配套仓库 / Companion Repo**: https://github.com/qimosakuyu/ViperV4ProFirmwareTools
-- **开源协议 / License**: 原样保留原作者 Qiye-Theideamaker 的非商用/禁止转卖/署名协议（LICENSE），底层 RazerConfig 框架保留 MIT（LICENSE.RazerConfig-MIT） (Preserves Qiye-Theideamaker Non-Commercial, No-Repost, Attribution-Required License (LICENSE) verbatim; base RazerConfig Win32 framework MIT preserved in LICENSE.RazerConfig-MIT)
-- **开源致谢 / Upstream Attribution**: Focus Pro 50K Gen-3 0B:86 协议、寄存器表、Block_A102 板载持久化与 40 脉冲 Frame Sync 方案源自原作者 Qiye-Theideamaker（https://github.com/Qiye-Theideamaker/ViperV4Pro-OpenConfig）。致敬开源。
-  - *EN*: Focus Pro 50K Gen-3 0B:86 protocol, register map, Block_A102 Flash persistence, and 40-pulse Frame Sync are derived from original author Qiye-Theideamaker (https://github.com/Qiye-Theideamaker/ViperV4Pro-OpenConfig).
+- **开源协议 / License**: 原样保留原作者 Qiye-Theideamaker & loannes 的非商用/禁止转卖/署名协议（LICENSE），底层 RazerConfig 框架遵循非商用个人使用与实质衍生协议（Non-Commercial Personal Use & Substantive Derivative License） (Preserves Qiye-Theideamaker & loannes Non-Commercial, No-Repost, Attribution-Required License (LICENSE) verbatim; base RazerConfig Win32 framework follows the Non-Commercial Personal Use & Substantive Derivative License)
+- **开源致谢 / Upstream Attribution**: Focus Pro 50K Gen-3 0B:86 协议、寄存器表、Block_A102 板载持久化与 40 脉冲 Frame Sync 方案源自原作者 Qiye-Theideamaker & loannes（https://github.com/Qiye-Theideamaker & loannes/ViperV4Pro-OpenConfig）。致敬开源。
+  - *EN*: Focus Pro 50K Gen-3 0B:86 protocol, register map, Block_A102 Flash persistence, and 40-pulse Frame Sync are derived from original author Qiye-Theideamaker & loannes (https://github.com/Qiye-Theideamaker & loannes/ViperV4Pro-OpenConfig).
 
 ## 2. 功能详解（开/关对比 + 专业术语 + 大白话 + English）
 
