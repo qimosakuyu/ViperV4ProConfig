@@ -1,4 +1,4 @@
-﻿/* Portable text profile. Only settings with a verified representation are saved. */
+/* Portable text profile. Only settings with a verified representation are saved. */
 static void reconcileSavedDraftAfterImport(void);
 typedef struct {
     DWORD size; HWND owner; HINSTANCE instance; LPCWSTR filter; LPWSTR custom;
@@ -26,7 +26,7 @@ static int profilePath(int save, wchar_t *path) {
     if (!lib) return 0;
     pick = (void *)GetProcAddress(lib, save ? "GetSaveFileNameW" : "GetOpenFileNameW");
     d.size = sizeof d; d.owner = root; d.file = path; d.maxFile = MAX_PATH;
-    d.filter = L"RazerConfig profile (*.rzp;*.v3p)\0*.rzp;*.v3p\0Viper profile (*.v3p)\0*.v3p\0\0"; d.ext = L"rzp";
+    d.filter = L"ViperV4Pro / RazerConfig profile (*.rzp;*.v3p)\0*.rzp;*.v3p\0Viper profile (*.v3p)\0*.v3p\0\0"; d.ext = L"rzp";
     d.flags = 0x80000 | 0x800 | 8 | (save ? 2 : 0x1000);
     dialogOpen = 1;
     if (pick) ok = pick(&d);

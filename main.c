@@ -733,10 +733,10 @@ static void renderFrameSync(void) {
         integerText(602, state.fs.targetMargin >= 6 && state.fs.targetMargin <= 60 ? state.fs.targetMargin : 18);
         integerText(603, state.fs.pSpan >= 1 && state.fs.pSpan <= 20 ? state.fs.pSpan : 6);
         SetWindowTextW(ui(600), canWrite
-            ? tr(L"v1.17.00 Frame Sync detected. Cold boot defaults OFF; zero runtime Flash writes.",
-                 L"已检测到 v1.17.00 硬件帧同步固件。冷启动默认关闭，全程零 Flash 写入，关闭后按安全窗口恢复原厂周期。")
-            : tr(L"v1.17.00 Frame Sync detected (read-only mode).",
-                 L"已检测到 v1.17.00 硬件帧同步固件（当前为只读模式）。"));
+            ? tr(L"Hardware Frame Sync detected. Cold boot defaults OFF; zero runtime Flash writes.",
+                 L"已检测到硬件帧同步固件。冷启动默认关闭，全程零 Flash 写入，关闭后按安全窗口恢复原厂周期。")
+            : tr(L"Hardware Frame Sync detected (read-only mode).",
+                 L"已检测到硬件帧同步固件（当前为只读模式）。"));
         {
             const wchar_t *stTxt;
             const wchar_t *rateTxt;
@@ -804,11 +804,11 @@ static void renderFrameSync(void) {
                 L"帧同步遥测尚未确认；在刷新确认前已锁定传感器帧率预设。"));
         } else {
             SetWindowTextW(ui(600), tr(
-                L"Frame Sync unavailable (requires Viper V3 Pro v1.17.00-r3b+ firmware). Controls locked.",
-                L"当前固件不支持硬件帧同步（需要 Viper V3 Pro v1.17.00-r3b 及以上固件），控件已只读锁定。"));
+                L"Frame Sync unavailable on current firmware. Controls locked.",
+                L"当前固件不支持硬件帧同步，控件已只读锁定。"));
             SetWindowTextW(ui(607), tr(
-                L"No v1.17.00 Frame Sync telemetry available on current device.",
-                L"当前设备未返回 v1.17.00 帧同步遥测数据。"));
+                L"No Frame Sync telemetry available on current device.",
+                L"当前设备未返回硬件帧同步遥测数据。"));
         }
     }
     EnableWindow(ui(601), canWrite);

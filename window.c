@@ -117,7 +117,7 @@ static void fakeDevice(void) {
     }
     for (k = 0; k < KEYS; k++) { state.valid[k] = 1; state.value[k] = demoValues[k]; }
     deviceCount = 1;
-    lstrcpyW(deviceNames[0], L"Viper V3 Pro Wireless  •  Preview");
+    lstrcpyW(deviceNames[0], L"Viper V4 Pro Wireless  •  Preview");
     lstrcpyW(devicePaths[0], L"preview");
     lstrcpyW(selectedPath, L"preview");
     for (k = 0; k < 8; k++) { state.ids[0][k] = state.ids[1][k] = (unsigned char)(k + 1); state.records[1][k][0] = (unsigned char)(k % 3 == 0); }
