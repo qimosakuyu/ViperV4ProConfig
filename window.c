@@ -2244,7 +2244,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev, LPSTR commandLine, int sh
             {
                 SavedDraft prevD = savedDraft;
                 memset(&savedDraft, 0, sizeof savedDraft);
-                savedDraft.active = 1; wcscpy(savedDraft.devicePath, selectedPath); savedDraft.pairedPid = state.polling.pairedPid;
+                savedDraft.active = 1; lstrcpynW(savedDraft.devicePath, selectedPath, (int)(sizeof(savedDraft.devicePath) / sizeof(savedDraft.devicePath[0]))); savedDraft.pairedPid = state.polling.pairedPid;
                 savedDraft.keepMarks[10] = 1; savedDraft.keyVal[10] = (10 << 8) | 5;
                 clearChanges(); render(); restoreSavedDraftIfMatching();
                 if (marks[10]) { savedDraft = prevD; return 246; }
