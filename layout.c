@@ -1,4 +1,4 @@
-﻿/* RazerConfig native controls. Included by main.c; all controls notify its HWND. */
+/* RazerConfig native controls. Included by main.c; all controls notify its HWND. */
 #include <windows.h>
 #include <wchar.h>
 

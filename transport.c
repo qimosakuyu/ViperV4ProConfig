@@ -457,7 +457,7 @@ static int exchangeChecked(HANDLE h, int txid, int cls, int cmd, const BYTE *arg
                     if (replyStatus) *replyStatus = ST_IO_ERROR;
                     return 0;
                 }
-                if (r[6] < (BYTE)minReplyLen(cls, cmd, len)) {
+                if (r[6] < (BYTE)minReplyLen(cls, cmd, len) || (cls == 0x0b && cmd == 0x85 && r[6] == 5 && r[11] == 4 && r[12] <= r[13])) {
                     if (replyStatus) *replyStatus = ST_SHORT_REPLY;
                     return 0;
                 }

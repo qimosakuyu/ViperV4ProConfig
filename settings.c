@@ -28,7 +28,7 @@ static int isFallbackStatus(int st)
 static int deviceMaxDpi(void)
 {
     const RazerDeviceInfo *dev = lookupRazerDevice(connectedPid());
-    return (dev && dev->maxDpi >= 100) ? dev->maxDpi : 35000;
+    return (dev && dev->maxDpi >= 100) ? dev->maxDpi : 16000;
 }
 
 static int stagesValid(const Byte t[38])

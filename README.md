@@ -1,5 +1,7 @@
 # ViperV4ProConfig
 
+**Windows x64 · Stable `v1.1.1` / Pre-release `v1.1.2-rc1`** | [Releases](https://github.com/qimosakuyu/ViperV4ProConfig/releases)
+
 Standalone, zero-bloat Win32 configuration utility for **Razer Viper V4 Pro** (`0x00E5` USB / `0x00E6` Wireless) and Razer gaming mice, built on the `RazerConfig` Win32 HID transport.
 
 > **Offline Verification Notice**: All automated build, mock-transport, and protocol tests run strictly offline without touching physical USB/HID hardware (`physical_flash_verified: false`).
@@ -33,7 +35,7 @@ Requires MinGW-w64 / GCC or Zig/Clang toolchain in `PATH` and PowerShell:
 powershell -ExecutionPolicy Bypass -File .\build.ps1
 ```
 
-`build.ps1` compiles `ViperV4ProConfig.exe` and runs the full offline suite (`check-settings`, `check-transport`, `check-pid-matrix`, `check-tools-extra`, and `--selftest --en` / `--selftest --zh`) with mocked HID transport.
+`build.ps1` compiles `ViperV4ProConfig.exe` and runs the full offline suite (`check-settings`, `check-transport`, `check-pid-matrix`, `check-polling`, and `--selftest --en` / `--selftest --zh`) with mocked HID transport.
 
 ---
 
