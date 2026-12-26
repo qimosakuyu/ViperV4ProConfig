@@ -811,7 +811,7 @@ static int v4pWriteSetting(int key, int v)
 static int v4pReadFrameSync(FrameSyncInfo *info)
 {
     int b40 = 0, b41 = 0, b46 = 0, pidReg = 0, squal = 0, d0f = 0, d10 = 0;
-    int pAct = 0;
+    int pAct = 0, pSt = -1;
     Byte pf = 0, pdz = 0, pla = 0, plb = 0, pfps = 0;
     if (!info || !deviceAllowsSpiGen3()) return 0;
     memset(info, 0, sizeof *info);
@@ -820,7 +820,7 @@ static int v4pReadFrameSync(FrameSyncInfo *info)
     v4pSpiRead(0, 0x07, &squal);
     v4pSpiRead(0, 0x0F, &d0f);
     v4pSpiRead(0, 0x10, &d10);
-    v4pReadPersist(&pAct, &pf, &pdz, &pla, &plb, &pfps);
+    if (!v4pReadPersistStatus(&pAct, &pf, &pdz, &pla, &plb, &pfps, &pSt) && pSt != 5) return 0;
     info->supported = 1;
     if (!(b40 == 0x00 && b46 == 0x00)) info->flags |= FS_FLAG_ENABLE;
     if (b40 == 0x41) info->flags |= FS_FLAG_LOCKED | FS_FLAG_HW_ARMED;
@@ -1652,7 +1652,13 @@ int writeCurveThreshold(int mode, int v)
     if (!curveThresholdSelector(0, mode, &origCur) || !curveThresholdSelector(1, mode, &origStored)) return 0;
     if (origCur == v && origStored == v) return 1;
     a[0] = 1; a[1] = (Byte)mode; a[2] = (Byte)v;
-    if (!commandStatus(11, 0x12, a, 3, out, NULL)) return 0;
+    if (!commandStatus(11, 0x12, a, 3, out, NULL)) {
+        if (curveThresholdSelector(1, mode, &stored) && stored != origStored) {
+            a[0] = 1; a[1] = (Byte)mode; a[2] = (Byte)origStored;
+            (void)commandStatus(11, 0x12, a, 3, out, NULL);
+        }
+        return 0;
+    }
     a[0] = 0; a[1] = (Byte)mode; a[2] = (Byte)v;
     if (commandStatus(11, 0x12, a, 3, out, NULL) &&
         curveThresholdSelector(1, mode, &stored) && stored == v &&
@@ -1676,7 +1682,7 @@ int readCustomCurve(float pts[CURVE_POINTS])
         memset(a, 0, sizeof a);
         a[0] = 0; a[1] = 3; a[2] = CURVE_POINTS; a[3] = (Byte)start; a[4] = (Byte)chunk;
         if (!commandStatus(11, 0x93, a, 5 + chunk * 4, out, NULL)) return 0;
-        if (out[1] != 3 || out[2] != CURVE_POINTS || out[3] != (Byte)start || out[4] != (Byte)chunk) return 0;
+        if (out[0] != 0 || out[1] != 3 || out[2] != CURVE_POINTS || out[3] != (Byte)start || out[4] != (Byte)chunk) return 0;
         for (i = 0; i < chunk; i++) {
             float fv;
             memcpy(&fv, out + 5 + i * 4, 4);

@@ -106,9 +106,9 @@ int commandStatus(int cls, int cmd, B *a, int n, B out[80], int *outStatus) {
         if (mockNoHook) { st = 5; goto done; }
         ++writes;
         mockFsLastReqFlags = a[1];
-        mockFsFlags = (B)((mockFsFlags & (B)~(FS_FLAG_ENABLE | FS_FLAG_ALLOW_8K | FS_FLAG_FAULT_LATCH)) |
+        mockFsFlags = (B)((mockFsFlags & (B)(~(unsigned)(FS_FLAG_ENABLE | FS_FLAG_ALLOW_8K | FS_FLAG_FAULT_LATCH) & 0xFFu)) |
                           (a[1] & (FS_FLAG_ENABLE | FS_FLAG_ALLOW_8K)));
-        if (a[1] & 0x08U) mockFsFlags &= (B)~0x20U;
+        if (a[1] & 0x08U) mockFsFlags &= (B)(~0x20u & 0xFFu);
         mockFsMargin = a[2];
         mockFsSpan = a[5];
         st = 2; ok = 1;

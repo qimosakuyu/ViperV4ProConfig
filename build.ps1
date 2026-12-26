@@ -121,7 +121,7 @@ if ($name -eq 'tcc') {
     $gui = @('-Os', '-s', '-Wl,--subsystem,windows')
 } elseif ($name -match '(^|-)gcc(-[0-9.]+)?$') {
     $warn = @('-Wall', '-Wextra', '-Werror')
-    $gui = @('-mwindows', '-Os', '-s', '-Wl,--no-insert-timestamp')
+    $gui = @('-mwindows', '-Os', '-s', '-Wl,--no-insert-timestamp', '-Wl,--dynamicbase,--nxcompat,--high-entropy-va')
 } else {
     throw "Unsupported compiler: $name. Use MinGW gcc, x64 tcc, or zig."
 }

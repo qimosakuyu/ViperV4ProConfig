@@ -29,7 +29,7 @@ This repository is distributed under the **Non-Commercial, No-Repost, Attributio
 
 ## Offline Build & Verification (Windows)
 
-Requires MinGW-w64 / GCC or Zig/Clang toolchain in `PATH` and PowerShell:
+Requires MinGW-w64 / GCC, TCC, or Zig (`gcc / tcc / zig`) in `PATH` and PowerShell:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\build.ps1

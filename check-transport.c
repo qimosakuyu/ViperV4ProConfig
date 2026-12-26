@@ -131,7 +131,7 @@ int main(void) {
     api.get = simulatedGet;
 
     /* TXID isolation */
-    CHECK(MOUSE_TX != RECEIVER_TX && MOUSE_TX == 0x1f && RECEIVER_TX == 0xff);
+    { int mouseTx = MOUSE_TX, rxTx = RECEIVER_TX; CHECK(mouseTx != rxTx && mouseTx == 0x1f && rxTx == 0xff); }
 
     /* Wired 00C0 mouseVersion() succeeds; receiverVersion() refuses & sets lastStatus=0 */
     activePid = 0xc0; activeDev = lookupRazerDevice(0xc0); activeTx = MOUSE_TX;
@@ -325,18 +325,18 @@ int main(void) {
             CHECK(buildTxCandidates(&d5, c) == 3 && c[0] == 0x5F && c[1] == 0x1F && c[2] == 0x3F);
         }
 
-        /* L3 T2/T3: 0B:86 standard BUSY (r[1]==1) does not retry for op=1 or op=2; invalid op/len rejected */
+        /* L3 T2/T3: 0B:86 standard BUSY (r[1]==1) does not retry for op=1 write, but retries for op=2 read; invalid op/len rejected */
         activePid = 0x00C1; activeDev = lookupRazerDevice(0x00C1); activeTx = MOUSE_TX;
         {
             BYTE badLen[3] = {1, 0, 0}, badOp[4] = {0, 0, 0, 0};
             BYTE wr[4] = {1, 0, 0x10, 0}, rd[4] = {2, 0, 0x10, 0};
             packets = 0; reply = 20;
-            CHECK(!commandStatus(11, 0x86, badLen, 3, out, &st) && packets == 0 && st == -1);
-            CHECK(!commandStatus(11, 0x86, badOp, 4, out, &st) && packets == 0 && st == -1);
+            CHECK(!commandStatus(11, 0x86, badLen, 3, out, &st) && packets == 0 && st == 5);
+            CHECK(!commandStatus(11, 0x86, badOp, 4, out, &st) && packets == 0 && st == 5);
             packets = 0; reply = 20;
             CHECK(!commandStatus(11, 0x86, wr, 4, out, &st) && packets == 1 && st == 1 && lastCommandStatus() == 1);
             packets = 0; reply = 20;
-            CHECK(!commandStatus(11, 0x86, rd, 4, out, &st) && packets == 1 && st == 1 && lastCommandStatus() == 1);
+            CHECK(!commandStatus(11, 0x86, rd, 4, out, &st) && packets == 3 && st == 4 && lastCommandStatus() == 4);
             packets = 0; reply = 24;
             CHECK(!commandStatus(11, 0x86, wr, 4, out, &st) && packets == 1 && st == -1);
             packets = 0; reply = 24;

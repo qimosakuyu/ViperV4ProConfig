@@ -22,9 +22,9 @@ static int profilePath(int save, wchar_t *path) {
     FileDialog d = {0};
     HMODULE lib = LoadLibraryExW(L"comdlg32.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
     int ok = 0;
-    BOOL (WINAPI *pick)(FileDialog *);
+    BOOL (WINAPI *pick)(FileDialog *) = NULL;
     if (!lib) return 0;
-    pick = (void *)GetProcAddress(lib, save ? "GetSaveFileNameW" : "GetOpenFileNameW");
+    loadProc(&pick, sizeof pick, lib, save ? "GetSaveFileNameW" : "GetOpenFileNameW");
     d.size = sizeof d; d.owner = root; d.file = path; d.maxFile = MAX_PATH;
     d.filter = L"ViperV4Pro / RazerConfig profile (*.rzp;*.v3p)\0*.rzp;*.v3p\0Viper profile (*.v3p)\0*.v3p\0\0"; d.ext = L"rzp";
     d.flags = 0x80000 | 0x800 | 8 | (save ? 2 : 0x1000);
@@ -59,7 +59,7 @@ static int selectValue(int k, int v, int display) {
     if (k == 16 && (v < 0 || v >= HIGHDPI_PRESET_COUNT)) return 0;
     count = (int)SendMessageW(ui(id), CB_GETCOUNT, 0, 0);
     for (i = 0; i < count; i++)
-        if ((k ? i : (int)SendMessageW(ui(id), CB_GETITEMDATA, i, 0)) == v) {
+        if (((k == 0 || k == 1) ? (int)SendMessageW(ui(id), CB_GETITEMDATA, i, 0) : i) == v) {
             if (display) choose(id, i);
             return 1;
         }
@@ -89,15 +89,25 @@ static int hexNibble(char c) {
     return -1;
 }
 
+static const char *currentSensorFamily(void) {
+    if (state.spiGen3) return "gen3";
+    if (state.spiAllowed) return "paw3950";
+    if (state.spiPaw3399) return "paw3399";
+    if (state.spiFocusX26k) return "focusx26k";
+    if (state.spiPmw3389) return "pmw3389";
+    return "generic";
+}
+
 static int parseProfileFile(const wchar_t *path, int *outVer, int *outCount, int *outActive,
                             int axes[5][2], int seen[KEYS], int values[KEYS],
                             int thSeen[4], int thVals[4],
                             int *curve250Seen, float curve250[CURVE_POINTS],
-                            int *nodesSeen, int curveNodes100[5]) {
+                            int *nodesSeen, int curveNodes100[5],
+                            char sensorFamily[24]) {
     FILE *f = _wfopen(path, L"rb");
     char line[96];
     int i, j, v, ver = 0, count = 0, active = 0, valid = 1;
-    int gotTh[4] = {0}, gotCurve250 = 0, gotNodes = 0;
+    int gotTh[4] = {0}, gotCurve250 = 0, gotNodes = 0, gotSensorFamily = 0;
     size_t len;
     memset(seen, 0, KEYS * sizeof(int));
     memset(values, 0, KEYS * sizeof(int));
@@ -106,6 +116,7 @@ static int parseProfileFile(const wchar_t *path, int *outVer, int *outCount, int
     if (thVals) memset(thVals, 0, 4 * sizeof(int));
     if (curve250Seen) *curve250Seen = 0;
     if (nodesSeen) *nodesSeen = 0;
+    if (sensorFamily) sensorFamily[0] = 0;
     if (!f) return 0;
     if (fseek(f, 0, SEEK_END) != 0) { fclose(f); return 0; }
     {
@@ -176,6 +187,16 @@ static int parseProfileFile(const wchar_t *path, int *outVer, int *outCount, int
             if (!valid) break;
             gotCurve250 = 1;
             if (curve250Seen) *curve250Seen = 1;
+        } else if (strcmp(word, "SensorFamily") == 0) {
+            char fam[24];
+            if (ver < 2 || gotSensorFamily || fscanf(f, "%23s", fam) != 1) {
+                valid = 0; break;
+            }
+            gotSensorFamily = 1;
+            if (sensorFamily) {
+                strncpy(sensorFamily, fam, 23);
+                sensorFamily[23] = 0;
+            }
         } else if (strcmp(word, "CustomCurveNodes") == 0) {
             int n[5], k;
             if (gotNodes || gotCurve250 || fscanf(f, "%d %d %d %d %d", &n[0], &n[1], &n[2], &n[3], &n[4]) != 5) {
@@ -208,6 +229,8 @@ static int exportProfileToFile(const wchar_t *path) {
     int expThSeen[4] = {0}, expThVals[4] = {0}, chkThSeen[4], chkThVals[4];
     int expCurve250Seen = 0, chkCurve250Seen = 0, chkNodesSeen = 0, chkNodes[5] = {0};
     float expCurve250[CURVE_POINTS], chkCurve250[CURVE_POINTS];
+    const char *expFamily = currentSensorFamily();
+    char chkFamily[24] = "";
     HANDLE h = INVALID_HANDLE_VALUE;
     DWORD written = 0;
 
@@ -218,7 +241,7 @@ static int exportProfileToFile(const wchar_t *path) {
        - Asymmetric LOD selected without valid lift/land pair
        - Stage table unavailable when overwriting an existing file */
     if (!state.stagesOK && GetFileAttributesW(path) != INVALID_FILE_ATTRIBUTES) return -2;
-    if (state.valid[1] && choice(201) == 3) {
+    if (state.valid[1] && lodChoiceValue() == 3) {
         int pair;
         if (!valueFromUI(10, &pair)) return -2;
     }
@@ -238,11 +261,16 @@ static int exportProfileToFile(const wchar_t *path) {
             pos += n;
         }
     }
+    {
+        int n = _snprintf(buf + pos, sizeof(buf) - (size_t)pos, "SensorFamily %s\n", expFamily);
+        if (n < 0 || n >= (int)(sizeof(buf) - (size_t)pos)) return 0;
+        pos += n;
+    }
     for (i = 0; i < KEYS; i++) {
         if ((state.valid[i] || snap.changed[i]) && (i == 7 || state.value[i] >= 0 || snap.changed[i])) {
-            int val = (i == 1 && marks[1]) ? choice(201) : snap.changed[i] ? snap.desired[i] : state.value[i];
+            int val = (i == 1 && marks[1]) ? lodChoiceValue() : snap.changed[i] ? snap.desired[i] : state.value[i];
             int n;
-            if (i == 10 && (!state.valid[1] || choice(201) != 3)) continue;
+            if (i == 10 && (!state.valid[1] || lodChoiceValue() != 3)) continue;
             expSeen[i] = 1;
             expVals[i] = val;
             n = _snprintf(buf + pos, sizeof(buf) - (size_t)pos, "Setting %d %d\n", i, val);
@@ -289,7 +317,7 @@ static int exportProfileToFile(const wchar_t *path) {
         int oldSeen[KEYS], oldVals[KEYS], oldThSeen[4], oldThVals[4];
         int oldCurve250Seen = 0, oldNodesSeen = 0, oldNodes[5] = {0};
         if (parseProfileFile(path, &oldVer, &oldCount, &oldActive, oldAxes, oldSeen, oldVals,
-                             oldThSeen, oldThVals, &oldCurve250Seen, NULL, &oldNodesSeen, oldNodes)) {
+                             oldThSeen, oldThVals, &oldCurve250Seen, NULL, &oldNodesSeen, oldNodes, NULL)) {
             if (oldVer == 1) {
                 if (oldSeen[4] && oldVals[4] == 2) oldSeen[15] = 1;
                 if (oldSeen[5]) oldSeen[16] = 1;
@@ -322,8 +350,9 @@ static int exportProfileToFile(const wchar_t *path) {
     if (ok) {
         ok = parseProfileFile(tmp, &chkVer, &chkCount, &chkActive, chkAxes, chkSeen, chkVals,
                               chkThSeen, chkThVals, &chkCurve250Seen, chkCurve250,
-                              &chkNodesSeen, chkNodes) &&
-             chkVer == 2 && chkCount == expCount && chkActive == expActive;
+                              &chkNodesSeen, chkNodes, chkFamily) &&
+             chkVer == 2 && chkCount == expCount && chkActive == expActive &&
+             strcmp(chkFamily, expFamily) == 0;
         for (i = 0; ok && i < expCount; i++) {
             if (chkAxes[i][0] != stageValue(snap.desiredTable, i, 0) ||
                 chkAxes[i][1] != stageValue(snap.desiredTable, i, 1)) ok = 0;
@@ -354,8 +383,9 @@ static int importProfileFromFile(const wchar_t *path, int *outSkippedHook, int *
     int appliedTh[4] = {0}, appliedCurve = 0, importable = 0, btFixedMatch = 0;
     int maxDpi = currentMaxDpi();
     float curve250[CURVE_POINTS];
+    char profFamily[24] = "";
     if (!parseProfileFile(path, &ver, &count, &active, axes, seen, values, thSeen, thVals,
-                          &curve250Seen, curve250, &nodesSeen, curveNodes100)) return 0;
+                          &curve250Seen, curve250, &nodesSeen, curveNodes100, profFamily)) return 0;
     for (i = 0; i < count; i++) {
         for (j = 0; j < 2; j++) {
             if (axes[i][j] > maxDpi) { axes[i][j] = maxDpi; skippedOpt = 1; }
@@ -386,6 +416,13 @@ static int importProfileFromFile(const wchar_t *path, int *outSkippedHook, int *
     }
     for (i = 0; i < KEYS; i++) if (seen[i] && needsSensorHook(i) && state.hook != 1) {
         seen[i] = 0; skippedHook = 1;
+    }
+    if (profFamily[0] && strcmp(profFamily, currentSensorFamily()) != 0) {
+        static const int sensorSpecificKeys[3] = {2, 5, 15};
+        for (i = 0; i < 3; i++) {
+            int sk = sensorSpecificKeys[i];
+            if (seen[sk]) { seen[sk] = 0; skippedOpt = 1; }
+        }
     }
     if (seen[2] && !state.spiGen3 && frameSyncLocksFps(&state.fs)) {
         seen[2] = 0; skippedOpt = 1;
@@ -470,7 +507,7 @@ static int importProfileFromFile(const wchar_t *path, int *outSkippedHook, int *
     }
     rendering = 0;
     {
-        int asymOn = isDeviceEditable() && state.valid[1] && state.hasAsymLod && choice(201) == 3;
+        int asymOn = isDeviceEditable() && state.valid[1] && state.hasAsymLod && lodChoiceValue() == 3;
         EnableWindow(ui(210), asymOn);
         EnableWindow(ui(211), asymOn);
     }

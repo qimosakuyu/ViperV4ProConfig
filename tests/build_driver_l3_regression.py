@@ -75,15 +75,15 @@ static int refreshFs"""),
         /* 2. DRV-P1-02: positive transient status (1=BUSY, 4=TIMEOUT) sets uncertain=1; status=5 leaves uncertain=0 */
         memset(&state.fs, 0, sizeof state.fs);
         mockReadOk = 0; mockStatus = 1;
-        { __typeof__(state) ds; memset(&ds, 0, sizeof ds); ds.spiAllowed = 1; ds.hook = 1;
+        { Snapshot ds; memset(&ds, 0, sizeof ds); ds.spiAllowed = 1; ds.hook = 1;
           CHK(!refreshFs(&ds.fs), "actual refreshFs reports read failure");
           CHK(ds.fs.uncertain == 1, "DRV-P1-02 BUSY (status=1) sets fs.uncertain=1"); }
         mockStatus = 4;
-        { __typeof__(state) ds; memset(&ds, 0, sizeof ds); ds.spiAllowed = 1; ds.hook = 1;
+        { Snapshot ds; memset(&ds, 0, sizeof ds); ds.spiAllowed = 1; ds.hook = 1;
           CHK(!refreshFs(&ds.fs), "actual refreshFs reports read failure");
           CHK(ds.fs.uncertain == 1, "DRV-P1-02 TIMEOUT (status=4) sets fs.uncertain=1"); }
         mockStatus = 5;
-        { __typeof__(state) ds; memset(&ds, 0, sizeof ds); ds.spiAllowed = 1; ds.hook = 1;
+        { Snapshot ds; memset(&ds, 0, sizeof ds); ds.spiAllowed = 1; ds.hook = 1;
           CHK(!refreshFs(&ds.fs), "actual refreshFs reports read failure");
           CHK(ds.fs.uncertain == 0, "DRV-P1-02 NOT_SUPPORTED (status=5) keeps fs.uncertain=0"); }
 
@@ -144,7 +144,7 @@ static int refreshFs"""),
         /* 8. DRV-P2-03: restoreSavedDraftIfMatching skips marks[2] while frameSyncLocksFps(&state.fs) */
         state.fs.supported = 1; state.fs.flags = FS_FLAG_ENABLE;
         memset(&savedDraft, 0, sizeof savedDraft);
-        savedDraft.active = 1; wcscpy(savedDraft.devicePath, selectedPath);
+        savedDraft.active = 1; lstrcpynW(savedDraft.devicePath, selectedPath, (int)(sizeof(savedDraft.devicePath) / sizeof(savedDraft.devicePath[0])));
         savedDraft.keepMarks[2] = 1; savedDraft.keyVal[2] = 1;
         marks[2] = 0;
         restoreSavedDraftIfMatching();
@@ -186,12 +186,20 @@ static int refreshFs"""),
         if (!testCompatibility()) return 39;"""),
     ])
 
-    cmd = [
-        shutil.which("x86_64-w64-mingw32-gcc") or "gcc", "-Wall", "-Wextra", "-Werror", "-mwindows", "-Os",
-        str(work / "main.c"), str(work / "settings.c"),
-        str(work / "transport.c"), str(work / "devices.c"),
-        "-luser32", "-lgdi32", "-o", str(out_exe),
-    ]
+    srcs = [str(work / "main.c"), str(work / "settings.c"), str(work / "transport.c"), str(work / "devices.c")]
+    gcc = shutil.which("x86_64-w64-mingw32-gcc") or shutil.which("gcc")
+    zig = shutil.which("zig")
+    cl = shutil.which("cl")
+    if gcc:
+        cmd = [gcc, "-Wall", "-Wextra", "-Werror", "-mwindows", "-Os", *srcs, "-luser32", "-lgdi32", "-o", str(out_exe)]
+    elif zig:
+        cmd = [zig, "cc", "-target", "x86_64-windows-gnu", "-Wall", "-Wextra", "-Werror", "-Os", "-Wl,--subsystem,windows", *srcs, "-luser32", "-lgdi32", "-o", str(out_exe)]
+    elif cl:
+        obj_dir = str(work / "obj") + "\\"
+        (work / "obj").mkdir(exist_ok=True)
+        cmd = [cl, "/nologo", "/O2", "/W4", "/WX", "/utf-8", "/D_CRT_SECURE_NO_WARNINGS", f"/Fo{obj_dir}", f"/Fe:{out_exe}", *srcs, "user32.lib", "gdi32.lib", "kernel32.lib", "/link", "/SUBSYSTEM:WINDOWS"]
+    else:
+        raise FileNotFoundError("No supported C compiler found in PATH (tried x86_64-w64-mingw32-gcc, gcc, zig, cl)")
     subprocess.run(cmd, check=True)
     print(f"BUILT {out_exe} ({out_exe.stat().st_size} B)")
 

@@ -21,6 +21,12 @@ static void formatWide(wchar_t *out, size_t count, const wchar_t *fmt, ...) {
 }
 #define formatArray(buf, ...) formatWide((buf), sizeof(buf)/sizeof((buf)[0]), __VA_ARGS__)
 
+static void loadProc(void *dst, size_t size, HMODULE mod, const char *name) {
+    FARPROC proc = mod ? GetProcAddress(mod, name) : NULL;
+    if (size == sizeof(proc)) memcpy(dst, &proc, sizeof(proc));
+    else memset(dst, 0, size);
+}
+
 static int keyToId(int k) {
     if (k == 14) return 216;
     if (k == 15) return 220;
@@ -103,6 +109,20 @@ static int choice(int id) { return (int)SendMessageW(ui(id), CB_GETCURSEL, 0, 0)
 static void choose(int id, int i) { SendMessageW(ui(id), CB_SETCURSEL, i, 0); }
 static void item(int id, const wchar_t *s) { SendMessageW(ui(id), CB_ADDSTRING, 0, (LPARAM)s); }
 
+static int lodChoiceValue(void) {
+    int sel = choice(201);
+    if (sel < 0) return -1;
+    return (int)SendMessageW(ui(201), CB_GETITEMDATA, sel, 0);
+}
+
+static void selectLodValue(int v) {
+    int i, n = (int)SendMessageW(ui(201), CB_GETCOUNT, 0, 0);
+    for (i = 0; i < n; i++) {
+        if ((int)SendMessageW(ui(201), CB_GETITEMDATA, i, 0) == v) { choose(201, i); return; }
+    }
+    choose(201, -1);
+}
+
 static void integerText(int id, int v) {
     wchar_t s[24]; formatArray(s, L"%d", v); SetWindowTextW(ui(id), s);
 }
@@ -156,7 +176,7 @@ static void readAvailableSettings(Snapshot *s, int (*reader)(int, int *), int fi
 static void applyDeviceCapsForPid(Snapshot *s, int pid) {
     const RazerDeviceInfo *dev = lookupRazerDevice(pid);
     s->pid = pid;
-    s->maxDpi = (dev && dev->maxDpi >= 100) ? dev->maxDpi : 35000;
+    s->maxDpi = (dev && dev->maxDpi >= 100) ? dev->maxDpi : 16000;
     s->maxPollingHz = (dev && dev->maxPollingHz >= 125) ? dev->maxPollingHz : 8000;
     s->isWireless = devHasCap(dev, DEV_WIRELESS);
     s->hasReceiver = devHasCap(dev, DEV_RECEIVER);
@@ -173,7 +193,7 @@ static void applyDeviceCapsForPid(Snapshot *s, int pid) {
 }
 
 static int currentMaxDpi(void) {
-    return (state.maxDpi >= 100) ? state.maxDpi : 35000;
+    return (state.maxDpi >= 100) ? state.maxDpi : 16000;
 }
 
 /* A first unsupported probe is not a failed confirmation of a known device.
@@ -230,11 +250,19 @@ static void readAll(Snapshot *s) {
     }
     /* Read route, active and saved values together, once. A transient
        failure must not silently convert a dual-slot device to single-slot. */
+    memset(&s->polling, 0, sizeof s->polling);
     s->valid[0] = readPollingState(&s->polling) && s->polling.pid == s->pid;
-    s->hasPollingV2 = s->polling.len != 0;
-    s->hasPollingV2Stored = s->rateStoredOK = s->polling.stored != 0;
-    s->rateStored = s->polling.stored;
-    s->value[0] = s->polling.rate;
+    if (s->valid[0]) {
+        s->hasPollingV2 = s->polling.len != 0;
+        s->hasPollingV2Stored = s->rateStoredOK = s->polling.stored != 0;
+        s->rateStored = s->polling.stored;
+        s->value[0] = s->polling.rate;
+    } else {
+        s->hasPollingV2 = 0;
+        s->hasPollingV2Stored = s->rateStoredOK = 0;
+        s->rateStored = 0;
+        s->value[0] = 0;
+    }
     if (devHasCap(findKnownRazerDevice(s->pid), DEV_POLL_ONLY)) return;
     s->stagesOK = readStagesEx(s->table, &s->hasDpiStages);
     if (s->stagesOK && s->hasDpiStages) s->activeStageOK = readActiveStage(&s->activeStage);
@@ -261,13 +289,23 @@ static void readAll(Snapshot *s) {
 static int applySingleKey(int k) {
     int current;
     if (k == 0) {
-        if (!job.before.valid[0] || !writePollingChecked(job.desired[0], &job.before.polling)) return 0;
+        if (!job.before.valid[0]) return 0;
+        if (job.stagesChanged) {
+            PollingState cur;
+            if (readPollingState(&cur) && cur.pid == job.before.pid && cur.len == job.before.polling.len)
+                job.before.polling = cur;
+        }
+        if (!writePollingChecked(job.desired[0], &job.before.polling)) return 0;
         job.applied++; job.succeeded[0] = 1; return 1;
     }
     if (k == 10) {
         int mode;
-        if (!readSetting(1, &mode) || mode != job.before.value[1]) return 0;
-        if (job.before.valid[k] && (!readSetting(k, &current) || current != job.before.value[k])) return 0;
+        if (!readSetting(1, &mode)) return 0;
+        if (mode != job.before.value[1]) { job.stale = 1; return 0; }
+        if (job.before.valid[k]) {
+            if (!readSetting(k, &current)) return 0;
+            if (current != job.before.value[k]) { job.stale = 1; return 0; }
+        }
     } else if (!readSetting(k, &current)) {
         return 0;
     } else if (current == job.desired[k] && k != 1 && k != 6 && k != 7 && k != 11) {
@@ -604,7 +642,10 @@ static void options(void) {
     int i;
     const wchar_t *sym[] = {L"Low", L"Medium", L"High", L"Asymmetric"};
     const wchar_t *symZH[] = {L"低", L"中", L"高", L"非对称"};
-    for (i = 0; i < 4; i++) item(201, zh ? symZH[i] : sym[i]);
+    for (i = 0; i < 4; i++) {
+        item(201, zh ? symZH[i] : sym[i]);
+        SendMessageW(ui(201), CB_SETITEMDATA, i, i);
+    }
     for (i = 1; i <= 5; i++) { wchar_t s[4]; formatArray(s, L"%d", i); item(215, s); }
     populateSensorCombos(state.spiGen3);
     for (i = 0; i < 2; i++) {
@@ -948,7 +989,12 @@ static void render(void) {
         const wchar_t *symZH[] = {L"低", L"中", L"高", L"非对称"};
         int lodItems = (!online || state.hasAsymLod) ? 4 : 3;
         SendMessageW(ui(201), CB_RESETCONTENT, 0, 0);
-        for (i = 0; i < lodItems; i++) item(201, zh ? symZH[i] : sym[i]);
+        for (i = 0; i < lodItems; i++) {
+            if (state.spiPmw3389 && i == 1) continue;
+            item(201, zh ? symZH[i] : sym[i]);
+            j = (int)SendMessageW(ui(201), CB_GETCOUNT, 0, 0) - 1;
+            SendMessageW(ui(201), CB_SETITEMDATA, j, i);
+        }
     }
     for (i = 0; i < KEYS; i++) {
         int id = keyToId(i);
@@ -961,6 +1007,8 @@ static void render(void) {
             EnableWindow(ui(211), editable && state.hasAsymLod && state.valid[i]);
             if (state.hasAsymLod && state.valid[i]) { setLodPairUI(state.value[i] >> 8, state.value[i] & 255); }
             else { clearLodPairUI(); }
+        } else if (i == 1) {
+            selectLodValue(state.valid[i] ? state.value[i] : -1);
         } else if (i == 2) {
             choose(id, state.valid[i] ? (state.value[i] >= 0 ? state.value[i] : fpsPresetCountForState(&state)) : -1);
         } else if (i == 5) {
@@ -973,7 +1021,7 @@ static void render(void) {
             choose(id, state.valid[i] ? state.value[i] : -1);
         }
     }
-    if (editable && state.valid[1] && state.hasAsymLod && choice(201) == 3) { EnableWindow(ui(210), 1); EnableWindow(ui(211), 1); }
+    if (editable && state.valid[1] && state.hasAsymLod && lodChoiceValue() == 3) { EnableWindow(ui(210), 1); EnableWindow(ui(211), 1); }
     else { EnableWindow(ui(210), 0); EnableWindow(ui(211), 0); }
     pendingActive = curActive;
     EnableWindow(ui(215), editable && state.stagesOK && state.hasDpiStages);
@@ -1068,9 +1116,14 @@ static int valueFromUI(int k, int *v) {
         if (!lodComboValue(210, &n) || !lodComboValue(211, &land) || n < 2 || n > 26 || land < 1 || land >= n) return 0;
         *v = n * 256 + land; return 1;
     }
+    if (k == 1) {
+        n = lodChoiceValue();
+        if (n < 0 || (state.spiPmw3389 && n == 1)) return 0;
+        *v = n;
+        return 1;
+    }
     n = choice(keyToId(k));
     if (n < 0) return 0;
-    if (k == 1 && state.spiPmw3389 && n == 1) return 0;
     if (k == 2 && n >= fpsPresetCountForState(&state)) return 0;
     if (k == 5 && n >= (state.spiGen3 ? V4P_LANDING_PRESET_COUNT : LANDING_PRESET_COUNT)) return 0;
     if (k == 15 && n >= (state.spiGen3 ? V4P_DEADZONE_PRESET_COUNT : DEADZONE_PRESET_COUNT)) return 0;
@@ -1140,7 +1193,7 @@ static int collectInto(Job *dst) {
                                 ratePersistPending && (!state.rateStoredOK || state.rateStored != ratePersistTarget));
         if (!marks[k] && !rateNeedsPersist) continue;
         if (needsSensorHook(k) && (state.hook != 1 || !state.valid[k])) continue;
-        if (k == 10 && choice(201) != 3) continue;
+        if (k == 10 && lodChoiceValue() != 3) continue;
         if (k == 2 && !state.spiGen3 && frameSyncLocksFps(&state.fs)) {
             marks[2] = 0; continue;
         }
@@ -1168,7 +1221,7 @@ static int collectInto(Job *dst) {
         dst->wantTarget[k] = v;
         dst->changed[k] = state.valid[k] && (v != state.value[k] || rateNeedsPersist);
         if (k == 1 && v == 3) dst->changed[k] = 0;
-        if (k == 10 && choice(201) == 3)
+        if (k == 10 && lodChoiceValue() == 3)
             dst->changed[k] = !state.valid[k] || v != state.value[k] || state.value[1] != 3;
     }
     {
