@@ -51,7 +51,7 @@ static int selectValue(int k, int v, int display) {
         if (display) { setLodPairUI(lift, land); }
         return 1;
     }
-    if (k == 2 && (v < 0 || v >= (state.spiGen3 ? V4P_FPS_PRESET_COUNT : FPS_PRESET_COUNT))) return 0;
+    if (k == 2 && (v < 0 || v >= fpsPresetCountForState(&state))) return 0;
     if (k == 5 && (v < 0 || v >= (state.spiGen3 ? V4P_LANDING_PRESET_COUNT : LANDING_PRESET_COUNT))) return 0;
     if (k == 15 && (v < 0 || v >= DEADZONE_PRESET_COUNT)) return 0;
     if (k == 16 && (v < 0 || v >= HIGHDPI_PRESET_COUNT)) return 0;

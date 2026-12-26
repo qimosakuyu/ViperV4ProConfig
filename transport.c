@@ -89,6 +89,10 @@ static volatile LONG guardState;
 static HANDLE active = INVALID_HANDLE_VALUE;
 static int activePid, activeTx = MOUSE_TX, activeMouseOnlineFlag, lastStatus = ST_IO_ERROR, deviceCount;
 static const RazerDeviceInfo *activeDev;
+static int proxySpiVerifiedPid = 0;
+static HANDLE proxySpiVerifiedHandle = INVALID_HANDLE_VALUE;
+static int proxySpiVerifiedTx = 0;
+static int proxyProbeInFlight = 0;
 
 /* Opt-in, process-lifetime diagnostic. No serials, paths, cursor/button data
    or other configuration requests. No extra device commands. */
@@ -303,18 +307,28 @@ static int exchangeChecked(HANDLE h, int txid, int cls, int cmd, const BYTE *arg
     readOnly = (cmd & 0x80) != 0;
     if (cls == 0x0b && cmd == 0x86) {
         const RazerDeviceInfo *spiDev = findKnownRazerDevice(activePid);
-        int fullSpi = devHasCap(spiDev, DEV_SPI_ALLOW);
-        int syncSpi = devHasCap(spiDev, DEV_SPI_SYNC_ONLY);
+        int fullSpi = devHasCap(spiDev, DEV_SPI_ALLOW) ||
+                      (activePid != 0 && devHasCap(spiDev, DEV_RX_POLLING_PROXY) &&
+                       proxySpiVerifiedPid == activePid &&
+                       proxySpiVerifiedHandle == h &&
+                       proxySpiVerifiedTx == txid);
+        int proxyProbe = proxyProbeInFlight && devHasCap(spiDev, DEV_RX_POLLING_PROXY) &&
+                         len == 4 && t[9] == 2 && t[10] == 13 && t[11] == 0x48;
+        int paw3399Spi = devHasCap(spiDev, DEV_SPI_PAW3399);
+        int focusXSpi = devHasCap(spiDev, DEV_SPI_FOCUSX26K);
+        int pmw3389Spi = devHasCap(spiDev, DEV_SPI_PMW3389);
         int gen3Spi = devHasCap(spiDev, DEV_SPI_GEN3_V4P);
-        if (!spiDev || (!fullSpi && !syncSpi && !gen3Spi)) {
+        if (!spiDev || (!fullSpi && !proxyProbe && !paw3399Spi && !focusXSpi && !pmw3389Spi && !gen3Spi)) {
             if (replyStatus) *replyStatus = 5;
             return 0;
         }
-        if (len == 17 && t[9] == 0x1F) {
+        if (proxyProbe) {
+            readOnly = 1;
+        } else if (len == 17 && t[9] == 0x1F) {
             readOnly = 1;
         } else if (gen3Spi) {
             /* Viper V4 Pro Gen-3 0B:86 (Credit: Qiye-Theideamaker/ViperV4Pro-OpenConfig):
-               op=1 (4B RAM write), op=2 (4B RAM read), op=3 (5B clear / 6B Flash persist), op=4 (7B Flash read). */
+               op=1 (4B RAM write), op=2 (4B RAM read), op=3 (6B clear/Flash persist), op=4 (7B Flash read). */
             if (len == 4 && (t[9] == 1 || t[9] == 2)) {
                 BYTE b = t[10], reg = t[11], val = t[12];
                 int allowed = 0;
@@ -337,7 +351,7 @@ static int exchangeChecked(HANDLE h, int txid, int cls, int cmd, const BYTE *arg
                     return 0;
                 }
                 readOnly = t[9] == 2;
-            } else if ((len == 5 || len == 6) && t[9] == 3) {
+            } else if (len == 6 && t[9] == 3) {
                 readOnly = 0;
             } else if (len == 7 && t[9] == 4) {
                 readOnly = 1;
@@ -346,11 +360,29 @@ static int exchangeChecked(HANDLE h, int txid, int cls, int cmd, const BYTE *arg
                 return 0;
             }
         } else if (!fullSpi) {
-            if (len != 4 || (t[9] != 1 && t[9] != 2) || t[10] != 13 || t[11] != 0x48) {
+            int allowedReg = 0;
+            if (pmw3389Spi) {
+                if (len == 4 && (t[9] == 3 || t[9] == 4)) {
+                    allowedReg = (t[10] == 0 && t[11] == 0 && t[12] == 0);
+                } else if (len == 4 && (t[9] == 1 || t[9] == 2)) {
+                    allowedReg = (t[10] == 0 && t[11] < 0x7F && (t[9] == 1 || t[12] == 0));
+                }
+            } else if (len == 4 && (t[9] == 1 || t[9] == 2)) {
+                if (paw3399Spi) {
+                    allowedReg = (t[10] == 13 && t[11] == 0x48) ||
+                                 (t[10] == 0  && t[11] == 0x40) ||
+                                 (t[10] == 7  && t[11] == 0x42);
+                } else if (focusXSpi) {
+                    allowedReg = (t[10] == 0  && t[11] == 0x40) ||
+                                 (t[10] == 7  && t[11] == 0x42) ||
+                                 (t[10] == 6  && t[11] == 0x62);
+                }
+            }
+            if (!allowedReg) {
                 if (replyStatus) *replyStatus = 5;
                 return 0;
             }
-            readOnly = t[9] == 2;
+            readOnly = (t[9] == 2 || t[9] == 4);
         } else if (len == 4 && (t[9] == 1 || t[9] == 2)) {
             readOnly = t[9] == 2;
         } else if (len == 6 && t[9] == 0x10) {
@@ -653,17 +685,31 @@ done:
    BUSY (status 1), timeout (4), or malformed reply stay inconclusive (-1). */
 int probeSensorHook(void) {
     BYTE args[4] = {2, 13, 0x48, 0}, out[ARG_BYTES];
-    int status, ok, tx, gen3;
+    int status, ok, tx, gen3, isProxy;
+    const RazerDeviceInfo *dev;
     enterTransport();
-    gen3 = devHasCap(findKnownRazerDevice(activePid), DEV_SPI_GEN3_V4P);
+    dev = findKnownRazerDevice(activePid);
+    gen3 = devHasCap(dev, DEV_SPI_GEN3_V4P);
+    isProxy = devHasCap(dev, DEV_RX_POLLING_PROXY);
     if (gen3) {
         args[1] = 0; args[2] = 0x00; /* Focus Pro 50K Gen-3 Product ID (0x5A) */
+    } else if (devHasCap(dev, DEV_SPI_FOCUSX26K)) {
+        args[1] = 0; args[2] = 0x40;
+    } else if (devHasCap(dev, DEV_SPI_PMW3389)) {
+        args[1] = 0; args[2] = 0x11;
     }
     tx = activeTx ? activeTx : MOUSE_TX;
+    if (isProxy) proxyProbeInFlight = 1;
     ok = exchangeStatus(active, tx, 11, 0x86, args, 4, out, &status);
+    proxyProbeInFlight = 0;
     if (ok && gen3 && (out[0] != 0xaa || out[1] != 0 || out[2] != 0 || out[3] != 0x5a)) {
         ok = 0;
         status = 5;
+    }
+    if (isProxy) {
+        proxySpiVerifiedPid = ok ? activePid : 0;
+        proxySpiVerifiedHandle = ok ? active : INVALID_HANDLE_VALUE;
+        proxySpiVerifiedTx = ok ? tx : 0;
     }
     lastStatus = status;
     LeaveCriticalSection(&guard);
@@ -707,6 +753,10 @@ static void closeActive(void) {
     activeTx = MOUSE_TX;
     activeMouseOnlineFlag = 0;
     activeDev = NULL;
+    proxySpiVerifiedPid = 0;
+    proxySpiVerifiedHandle = INVALID_HANDLE_VALUE;
+    proxySpiVerifiedTx = 0;
+    proxyProbeInFlight = 0;
     lastStatus = ST_IO_ERROR;
 }
 
@@ -761,6 +811,17 @@ int connectedPid(void) {
     pid = activePid;
     LeaveCriticalSection(&guard);
     return pid;
+}
+
+int proxySpiVerified(void) {
+    int ok;
+    enterTransport();
+    ok = activePid != 0 && proxySpiVerifiedPid == activePid &&
+         proxySpiVerifiedHandle == active &&
+         proxySpiVerifiedTx == (activeTx ? activeTx : MOUSE_TX) &&
+         devHasCap(findKnownRazerDevice(activePid), DEV_RX_POLLING_PROXY);
+    LeaveCriticalSection(&guard);
+    return ok;
 }
 
 void disconnectDevice(void) {

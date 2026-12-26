@@ -15,7 +15,7 @@
 #define C_U_BAT    (DEV_BATTERY)
 #define C_U_BSPI   (DEV_BATTERY | DEV_SPI_ALLOW)
 #define C_U_HP_SPI (DEV_BATTERY | DEV_HYPERPOLLING | DEV_SPI_ALLOW)
-#define C_RX_8K    (C_W_HP_LED | DEV_RX_POLLING_PROXY | DEV_SPI_ALLOW)
+#define C_RX_8K    (C_W_HP_LED | DEV_RX_POLLING_PROXY)
 
 /* Connection-specific limits and evidence gaps: see POLLING_AUDIT.md.
    Columns: pid, name, defaultTx, pollingProto, maxDpi, maxPollingHz, caps.
@@ -23,7 +23,7 @@
    cap at 1000 Hz; 8000 Hz wireless requires the HyperPolling dongle (0x00B3), Mouse Dock Pro (0x00A4), or native 8K dongle.
    10 confirmed AA/AAA dry-cell PIDs carry DEV_DRY_CELL (skip 07:84 charging query).
    6 confirmed LED receivers/docks (0x00B3/0x00A4/0x00E6/0x00C1/0x00BF/0x009F) carry DEV_RX_LED.
-   Focus Pro 50K Gen-3 (0x00E5/0x00E6) uses DEV_SPI_GEN3_V4P; Focus X 26K & PAW3399 use DEV_SPI_SYNC_ONLY; 5G 16K & entry sensors omit SPI. */
+   Focus Pro 50K Gen-3 (0x00E5/0x00E6) uses DEV_SPI_GEN3_V4P; PAW3399 uses DEV_SPI_PAW3399; Focus X 26K uses DEV_SPI_FOCUSX26K; Viper 0x0078 uses DEV_SPI_PMW3389; entry sensors omit SPI. */
 static const RazerDeviceInfo knownDevices[] = {
     /* Viper series — 00E5/00E6 carry DEV_SPI_GEN3_V4P (Credit: Qiye-Theideamaker/ViperV4Pro-OpenConfig) */
     { 0x00E5, L"Viper V4 Pro USB",              0x1F, POLL_V2_ONLY,  50000, 8000, DEV_BATTERY | DEV_HYPERPOLLING | DEV_SPI_GEN3_V4P | DEV_ASYM_LOD_26},
@@ -37,11 +37,11 @@ static const RazerDeviceInfo knownDevices[] = {
     { 0x00A6, L"Viper V2 Pro Wireless",         0x1F, POLL_AUTO,     30000, 1000, C_W_SPI | DEV_ASYM_LOD_26},
     { 0x009E, L"Viper Mini SE USB",             0x1F, POLL_AUTO,     30000, 1000, C_U_BSPI | DEV_ASYM_LOD_26},
     { 0x009F, L"Viper Mini SE Wireless",        0x1F, POLL_V2_ONLY,  30000, 8000, C_W_HP_LED | DEV_SPI_ALLOW | DEV_ASYM_LOD_26},
-    { 0x0091, L"Viper 8KHz",                    0x1F, POLL_V2_ONLY,  20000, 8000, DEV_HYPERPOLLING | DEV_SPI_SYNC_ONLY },
+    { 0x0091, L"Viper 8KHz",                    0x1F, POLL_V2_ONLY,  20000, 8000, DEV_HYPERPOLLING | DEV_SPI_PAW3399 },
     { 0x008A, L"Viper Mini",                    0x1F, POLL_AUTO,      8500, 1000, 0 },
-    { 0x007A, L"Viper Ultimate USB",            0x1F, POLL_AUTO,     20000, 1000, C_U_BAT | DEV_SPI_SYNC_ONLY },
-    { 0x007B, L"Viper Ultimate Wireless",       0x1F, POLL_AUTO,     20000, 1000, C_W | DEV_SPI_SYNC_ONLY },
-    { 0x0078, L"Viper",                         0x1F, POLL_AUTO,     16000, 1000, 0 },
+    { 0x007A, L"Viper Ultimate USB",            0x1F, POLL_AUTO,     20000, 1000, C_U_BAT | DEV_SPI_PAW3399 },
+    { 0x007B, L"Viper Ultimate Wireless",       0x1F, POLL_AUTO,     20000, 1000, C_W | DEV_SPI_PAW3399 },
+    { 0x0078, L"Viper",                         0x1F, POLL_AUTO,     16000, 1000, DEV_SPI_PMW3389 },
 
     /* DeathAdder series */
     { 0x00BE, L"DeathAdder V4 Pro USB",         0x1F, POLL_V2_ONLY,  45000, 8000, DEV_BATTERY | DEV_HYPERPOLLING | DEV_ASYM_LOD_26},
@@ -51,11 +51,11 @@ static const RazerDeviceInfo knownDevices[] = {
     { 0x00B7, L"DeathAdder V3 Pro Wireless",    0x1F, POLL_AUTO,     30000, 1000, C_W_SPI | DEV_ASYM_LOD_26},
     { 0x00C2, L"DeathAdder V3 Pro USB (Alt)",   0x1F, POLL_AUTO,     30000, 1000, C_U_BSPI | DEV_ASYM_LOD_26},
     { 0x00C3, L"DeathAdder V3 Pro HyperPolling", 0x1F, POLL_V2_ONLY, 30000, 8000, C_W_HP | DEV_SPI_ALLOW | DEV_ASYM_LOD_26},
-    { 0x00C4, L"DeathAdder V3 HyperSpeed USB",  0x1F, POLL_AUTO,     26000, 1000, C_U_BAT | DEV_SPI_SYNC_ONLY },
-    { 0x00C5, L"DeathAdder V3 HyperSpeed",      0x1F, POLL_AUTO,     26000, 1000, C_W | DEV_SPI_SYNC_ONLY },
-    { 0x0084, L"DeathAdder V2",                 0x1F, POLL_AUTO,     20000, 1000, DEV_SPI_SYNC_ONLY },
-    { 0x007C, L"DeathAdder V2 Pro USB",         0x1F, POLL_AUTO,     20000, 1000, C_U_BAT | DEV_SPI_SYNC_ONLY },
-    { 0x007D, L"DeathAdder V2 Pro Wireless",    0x1F, POLL_AUTO,     20000, 1000, C_W | DEV_SPI_SYNC_ONLY },
+    { 0x00C4, L"DeathAdder V3 HyperSpeed USB",  0x1F, POLL_AUTO,     26000, 1000, C_U_BAT | DEV_SPI_FOCUSX26K },
+    { 0x00C5, L"DeathAdder V3 HyperSpeed",      0x1F, POLL_AUTO,     26000, 1000, C_W | DEV_SPI_FOCUSX26K },
+    { 0x0084, L"DeathAdder V2",                 0x1F, POLL_AUTO,     20000, 1000, DEV_SPI_PAW3399 },
+    { 0x007C, L"DeathAdder V2 Pro USB",         0x1F, POLL_AUTO,     20000, 1000, C_U_BAT | DEV_SPI_PAW3399 },
+    { 0x007D, L"DeathAdder V2 Pro Wireless",    0x1F, POLL_AUTO,     20000, 1000, C_W | DEV_SPI_PAW3399 },
     { 0x008C, L"DeathAdder V2 Mini",            0x1F, POLL_AUTO,      8500, 1000, 0 },
     { 0x00A1, L"DeathAdder V2 Lite",            0x1F, POLL_AUTO,      6400, 1000, 0 },
     { 0x009C, L"DeathAdder V2 X HyperSpeed",    0x1F, POLL_AUTO,     14000, 1000, C_W_DRY },

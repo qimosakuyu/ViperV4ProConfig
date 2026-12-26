@@ -276,15 +276,30 @@ static const Byte deadzoneValues[][3] = {{0x00, 0, 0}, {0x20, 0, 0}, {0x3f, 0, 0
 static const Byte highDpiValues[][3] = {{0x00, 0, 0}, {0x80, 0, 0}, {0x81, 0, 0}, {0x82, 0, 0}};
 
 typedef struct { const Field *fields; const Byte (*values)[3]; int n, m; } Preset;
+static const Field paw3399FpsFields[] = {{7, 0x42, 255}};
+static const Byte paw3399FpsValues[][3] = {{0x2F, 0, 0}, {0x32, 0, 0}};
+static const Preset paw3399FpsPreset = {paw3399FpsFields, paw3399FpsValues, 1, 2};
+static const Field focusX26kFpsFields[] = {{7, 0x42, 255}, {6, 0x62, 255}};
+static const Byte focusX26kFpsValues[][3] = {{0x29, 0x20, 0}, {0x53, 0x10, 0}};
+static const Preset focusX26kFpsPreset = {focusX26kFpsFields, focusX26kFpsValues, 2, 2};
 static const Preset presets[] = {
     {fpsFields, fpsValues, 3, FPS_PRESET_COUNT}, {syncField, syncValues, 1, 2},
     {downField, downValues, 1, 2}, {landingFields, landingValues, 2, 4},
     {deadzoneField, deadzoneValues, 1, 3}, {highDpiField, highDpiValues, 1, 4}
 };
 
+static int deviceIsPaw3399(void);
+static int deviceIsFocusX26k(void);
+static int deviceIsPmw3389(void);
+
 static const Preset *presetForKey(int key)
 {
-    if (key >= 2 && key <= 5) return &presets[key - 2];
+    if (key == 2) {
+        if (deviceIsPaw3399()) return &paw3399FpsPreset;
+        if (deviceIsFocusX26k()) return &focusX26kFpsPreset;
+        return &presets[0];
+    }
+    if (key >= 3 && key <= 5) return &presets[key - 2];
     if (key == 15) return &presets[4];
     if (key == 16) return &presets[5];
     return NULL;
@@ -300,11 +315,13 @@ static int readFields(const Preset *p, int raw[3])
 
 static int deviceAllowsSpi(void);
 static int deviceAllowsSpiSync(void);
+static int deviceAllowsSpiRest(void);
+static int deviceAllowsSpiFps(void);
 
 static int presetIndex(const Preset *p, const int *raw)
 {
     int i, k;
-    if (p->fields == syncField && (raw[0] & 0xfe) != 0xfc && !(!deviceAllowsSpi() && deviceAllowsSpiSync() && (raw[0] & 0xfe) == 0xdc)) return -1;
+    if (p->fields == syncField && (raw[0] & 0xfe) != 0xfc && !(deviceIsPaw3399() && (raw[0] & 0xfe) == 0xdc)) return -1;
     for (k = 0; k < p->m; ++k) {
         for (i = 0; i < p->n; ++i)
             if ((raw[i] & p->fields[i].mask) != p->values[k][i]) break;
@@ -359,7 +376,7 @@ static int applyPreset(const Preset *p, int v)
         }
         orig[i] = observed;
         /* The separate 0xCC special-state path has no confirmed on encoding. */
-        if (f == syncField && (observed & 0xfe) != 0xfc && !(!deviceAllowsSpi() && deviceAllowsSpiSync() && (observed & 0xfe) == 0xdc)) return 0;
+        if (f == syncField && (observed & 0xfe) != 0xfc && !(deviceIsPaw3399() && (observed & 0xfe) == 0xdc)) return 0;
         desired = (observed & ~f->mask) | p->values[v][i];
         if (desired == observed) continue;
         written[i] = desired;
@@ -450,14 +467,41 @@ static int readPollingV2Ex(int selector, int *result, int *matchedLen, int *outS
     return 0;
 }
 
+int proxySpiVerified(void);
+
 static int deviceAllowsSpi(void)
 {
-    return devHasCap(findKnownRazerDevice(connectedPid()), DEV_SPI_ALLOW);
+    return devHasCap(findKnownRazerDevice(connectedPid()), DEV_SPI_ALLOW) || proxySpiVerified();
+}
+
+static int deviceIsPaw3399(void)
+{
+    return devHasCap(findKnownRazerDevice(connectedPid()), DEV_SPI_PAW3399);
+}
+
+static int deviceIsFocusX26k(void)
+{
+    return devHasCap(findKnownRazerDevice(connectedPid()), DEV_SPI_FOCUSX26K);
+}
+
+static int deviceIsPmw3389(void)
+{
+    return devHasCap(findKnownRazerDevice(connectedPid()), DEV_SPI_PMW3389);
 }
 
 static int deviceAllowsSpiSync(void)
 {
-    return devHasCap(findKnownRazerDevice(connectedPid()), DEV_SPI_ALLOW | DEV_SPI_SYNC_ONLY);
+    return devHasCap(findKnownRazerDevice(connectedPid()), DEV_SPI_ALLOW | DEV_SPI_PAW3399) || proxySpiVerified();
+}
+
+static int deviceAllowsSpiRest(void)
+{
+    return devHasCap(findKnownRazerDevice(connectedPid()), DEV_SPI_ALLOW | DEV_SPI_PAW3399 | DEV_SPI_FOCUSX26K | DEV_SPI_PMW3389) || proxySpiVerified();
+}
+
+static int deviceAllowsSpiFps(void)
+{
+    return devHasCap(findKnownRazerDevice(connectedPid()), DEV_SPI_ALLOW | DEV_SPI_PAW3399 | DEV_SPI_FOCUSX26K) || proxySpiVerified();
 }
 
 #if defined(_WIN32) && !defined(RAZER_NO_SLEEP)
@@ -481,8 +525,8 @@ static int v4pSpiRead(int bank, int reg, int *val)
 
 static int v4pSpiWriteVerified(int bank, int reg, int val)
 {
-    int chk = 0;
-    return spi(1, bank, reg, val, &chk) && spi(2, bank, reg, 0, &chk) && chk == val;
+    int wchk = 0, rchk = ~val;
+    return spi(1, bank, reg, val, &wchk) && spi(2, bank, reg, 0, &rchk) && rchk == val;
 }
 
 static int v4pSpiModifyBits(int bank, int reg, int mask, int valueBits)
@@ -506,13 +550,17 @@ static int v4pReadPersistStatus(int *active, Byte *flags, Byte *dz, Byte *landA,
         if (outStatus) *outStatus = st;
         return 0;
     }
+    if (out[6] > 4) {
+        if (outStatus) *outStatus = -1;
+        return 0;
+    }
     if (outStatus) *outStatus = 2;
     if (active) *active = (out[1] == 0xA5);
     if (flags)  *flags  = out[2];
     if (dz)     *dz     = (Byte)(out[3] & 0x3F);
     if (landA)  *landA  = out[4];
     if (landB)  *landB  = out[5];
-    if (fpsOvr) *fpsOvr = out[6] <= 4 ? out[6] : 0;
+    if (fpsOvr) *fpsOvr = out[6];
     return 1;
 }
 
@@ -539,10 +587,10 @@ static int v4pWritePersist(Byte flags, Byte dz, Byte landA, Byte landB, Byte fps
 
 static int v4pClearPersist(void)
 {
-    Byte a[5] = {3, 0xFF, 0, 0, 0}, out[80];
+    Byte a[6] = {3, 0xFF, 0, 0, 0, 0}, out[80];
     int act = 1;
     if (!deviceAllowsSpiGen3()) return 0;
-    if (!commandStatus(11, 0x86, a, 5, out, NULL) || out[0] != 0xaa) return 0;
+    if (!commandStatus(11, 0x86, a, 6, out, NULL) || out[0] != 0xaa) return 0;
     v4pSleepMs(60);
     return v4pReadPersist(&act, NULL, NULL, NULL, NULL, NULL) && !act;
 }
@@ -1224,6 +1272,13 @@ int probeLodAsymSupported(void)
 static int readLod(int key, int *v)
 {
     Byte out[80];
+    if (key == 1 && deviceIsPmw3389()) {
+        int val = 0;
+        if (spi(2, 0, 0x63, 0, &val) && (val == 2 || val == 3)) {
+            *v = (val == 2) ? 0 : 2;
+            return 1;
+        }
+    }
     if (!lodMode(out)) return 0;
     if (key == 1) {
         *v = out[2] == 4 ? 3 : (out[2] == 1 ? out[3] : -1);
@@ -1311,6 +1366,15 @@ static int setLod(int key, int v)
     int attemptedCalib = 0, attemptedMode = 0, attemptedPair = 0;
     lodRollbackFailed = 0;
     if (key == 1 && (v < 0 || v > 2)) return 0;
+    if (key == 1 && deviceIsPmw3389()) {
+        int cur = 0, next, chk = 0;
+        if (v != 0 && v != 2) return 0;
+        if (spi(2, 0, 0x63, 0, &cur) && (cur == 2 || cur == 3)) {
+            next = (v == 0) ? 2 : 3;
+            return (next == cur || spi(1, 0, 0x63, next, &chk)) &&
+                   spi(2, 0, 0x63, 0, &chk) && chk == next;
+        }
+    }
     if (key == 10 && (!deviceAllowsAsymLod() || lift < 2 || lift > 26 || land < 1 || land >= lift)) return 0;
     if (!readLodSnapshot(&before, key == 1)) return 0;
     target = before;
@@ -1411,15 +1475,34 @@ int readSetting(int key, int *v)
     if (deviceAllowsSpiGen3() && ((key >= 2 && key <= 5) || key == 12 || key == 13 || key == 15 || key == 16)) return v4pReadSetting(key, v);
     if (key == 12 || key == 13) {
         int val;
-        if (!deviceAllowsSpi() || !spi(2, 0, key == 12 ? 0x56 : 0x40, 0, &val)) return 0;
+        if (key == 13 && deviceIsPmw3389()) {
+            if (!spi(2, 0, 0x10, 0, &val)) return 0;
+            *v = ((val & 0x20) == 0);
+            return 1;
+        }
+        if (!(key == 13 ? deviceAllowsSpiRest() : deviceAllowsSpi()) || !spi(2, 0, key == 12 ? 0x56 : 0x40, 0, &val)) return 0;
         *v = key == 13 ? ((val >> 7) & 1) : (val == 0 ? 0 : val == 13 ? 1 : -1);
+        return 1;
+    }
+    if ((key == 6 || key == 7) && deviceIsPmw3389()) {
+        int val = 0;
+        if (key == 6) {
+            if (!spi(2, 0, 0x42, 0, &val)) return 0;
+            *v = (val >> 7) & 1;
+            return 1;
+        }
+        if (!spi(2, 0, 0x11, 0, &val)) return 0;
+        val = (val < 128) ? val : val - 256;
+        if (val < -30 || val > 30) return 0;
+        *v = val;
         return 1;
     }
     if (key == 0) return pollingRead(v);
     if (key == 1 || key == 10) return readLod(key, v);
     if (presetForKey(key)) {
         const Preset *p = presetForKey(key);
-        if (!(key == 3 ? deviceAllowsSpiSync() : deviceAllowsSpi()) || !readFields(p, raw)) return 0;
+        int okCap = key == 2 ? deviceAllowsSpiFps() : key == 3 ? deviceAllowsSpiSync() : deviceAllowsSpi();
+        if (!okCap || !readFields(p, raw)) return 0;
         *v = presetIndex(p, raw);
         return 1;
     }
@@ -1451,14 +1534,32 @@ int writeSetting(int key, int v)
     if (deviceAllowsSpiGen3() && ((key >= 2 && key <= 5) || key == 12 || key == 13 || key == 15 || key == 16)) return v4pWriteSetting(key, v);
     if (key == 12 || key == 13) {
         int cur, next, check, reg = key == 12 ? 0x56 : 0x40;
-        if (!deviceAllowsSpi() || (v != 0 && v != 1) || !spi(2, 0, reg, 0, &cur)) return 0;
+        if (key == 13 && deviceIsPmw3389()) {
+            if ((v != 0 && v != 1) || !spi(2, 0, 0x10, 0, &cur)) return 0;
+            next = v ? (cur & ~0x20) : (cur | 0x20);
+            return (next == cur || spi(1, 0, 0x10, next, &check)) &&
+                   spi(2, 0, 0x10, 0, &check) && check == next;
+        }
+        if (!(key == 13 ? deviceAllowsSpiRest() : deviceAllowsSpi()) || (v != 0 && v != 1) || !spi(2, 0, reg, 0, &cur)) return 0;
         if (key == 12 && cur != 0 && cur != 13) return 0;
         next = key == 12 ? (v ? 13 : 0) : ((cur & 127) | (v << 7));
         return (next == cur || spi(1, 0, reg, next, &check)) &&
                spi(2, 0, reg, 0, &check) && check == next;
     }
+    if ((key == 6 || key == 7) && deviceIsPmw3389()) {
+        int cur = 0, next, check = 0, reg = (key == 6) ? 0x42 : 0x11;
+        if (key == 6 && (v != 0 && v != 1)) return 0;
+        if (key == 7 && (v < -30 || v > 30)) return 0;
+        if (!spi(2, 0, reg, 0, &cur)) return 0;
+        next = (key == 6) ? ((cur & 0x7F) | (v << 7)) : (v & 0xFF);
+        return (next == cur || spi(1, 0, reg, next, &check)) &&
+               spi(2, 0, reg, 0, &check) && check == next;
+    }
     if (key == 1 || key == 10) return setLod(key, v);
-    if (presetForKey(key)) return (key == 3 ? deviceAllowsSpiSync() : deviceAllowsSpi()) && applyPreset(presetForKey(key), v);
+    if (presetForKey(key)) {
+        int okCap = key == 2 ? deviceAllowsSpiFps() : key == 3 ? deviceAllowsSpiSync() : deviceAllowsSpi();
+        return okCap && applyPreset(presetForKey(key), v);
+    }
     if (key == 0) return writePollingChecked(v, NULL);
     if (key == 8 || key == 9) {
         const RazerDeviceInfo *dev = lookupRazerDevice(connectedPid());
@@ -1695,7 +1796,7 @@ int readAuthFingerprint(AuthFingerprintInfo *info)
     Byte a[17], out[80];
     int st = 0, i;
     Byte x = 0xA5U, sum = 0U;
-    if (!info || (!deviceAllowsSpi() && !deviceAllowsSpiGen3() && !deviceAllowsSpiSync())) return 0;
+    if (!info || (!deviceAllowsSpi() && !deviceAllowsSpiGen3() && !deviceIsPaw3399() && !deviceIsFocusX26k() && !deviceIsPmw3389())) return 0;
     memset(info, 0, sizeof *info);
     memset(a, 0, sizeof a);
     a[0] = 0x1F;

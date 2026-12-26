@@ -1,4 +1,4 @@
-#include <stdio.h>
+﻿#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "settings.h"
@@ -40,6 +40,7 @@ static int mockLodBadHeader = 0;    /* 1 = 0B:8B/0B:85 returns wrong header out[
 #define CHECK(x) do { ++sent; if (!(x)) { printf("FAIL line %d: %s\n", __LINE__, #x); exit(2); } } while (0)
 
 int connectedPid(void) { return pid; }
+int proxySpiVerified(void) { return 0; }
 /* This legacy mock has no paired dock. Real transport path: check-pid-matrix.c. */
 int setDockRateForPeer(int expected, int code) { (void)expected; (void)code; return 0; }
 int lastCommandStatus(void) { return mockStatus; }
@@ -140,17 +141,17 @@ int commandStatus(int cls, int cmd, B *a, int n, B out[80], int *outStatus) {
         out[0] = 0xAA;
         goto done;
     }
-    if (cls == 11 && cmd == 0x86 && (n == 5 || n == 6) && a[0] == 3) {
+    if (cls == 11 && cmd == 0x86 && n == 6 && a[0] == 3) {
         if (mockNoHook) { st = 5; goto done; }
         ++writes;
-        if (n == 5 && a[1] == 0xFF) {
+        if (a[1] == 0xFF) {
             mockV4pPersistActive = 0;
             mockV4pFlags = mockV4pDz = mockV4pLandA = mockV4pLandB = mockV4pFps = 0;
-        } else if (n == 6) {
+        } else {
             mockV4pPersistActive = 1;
             mockV4pFlags = a[1]; mockV4pDz = (B)(a[2] & 0x3F);
             mockV4pLandA = a[3]; mockV4pLandB = a[4]; mockV4pFps = a[5];
-        } else { st = 5; goto done; }
+        }
         st = 2; ok = 1; out[0] = 0xAA; out[1] = a[1]; out[2] = a[2]; out[3] = a[3]; out[4] = a[4];
         goto done;
     }
@@ -866,8 +867,8 @@ int main(void) {
     }
     pid = 0x005C; /* 5G 16K: raw SPI blocked */
     CHECK(!readSetting(2, &v) && !writeSetting(2, 1));
-    pid = 0x00C4; /* Focus X 26K: raw SPI blocked */
-    CHECK(!readSetting(2, &v) && !writeSetting(2, 1));
+    pid = 0x00C4; /* Focus X 26K: Motion Sync blocked, FPS+Rest allowed */
+    CHECK(!readSetting(3, &v) && !writeSetting(3, 1));
     /* Corrupted 1..5 stage table must fail without falling back to 04:85 */
     pid = 0x00B6; mockDpiStages = 1;
     memset(stages, 0, sizeof stages); stages[0] = 1; stages[1] = 1; stages[2] = 2;
@@ -1018,6 +1019,24 @@ int main(void) {
         CHECK(writeStages(sPrev, sGoal)); CHECK(readStages(sPrev));
         CHECK(((sPrev[4]<<8)|sPrev[5])==813 && ((sPrev[6]<<8)|sPrev[7])==817);
         CHECK(((sPrev[11]<<8)|sPrev[12])==1601 && ((sPrev[13]<<8)|sPrev[14])==1599);
+    }
+    /* Wave-12: PMW3389 (0x0078) + FocusX26K (0x00C4) + PAW3399 (0x0084) + Gen3 out[6]>4 reject */
+    {
+        int tv = 0;
+        pid = 0x0078; mockNoHook = 0;
+        reg[0][0x10] = 0x20; reg[0][0x11] = 0x00; reg[0][0x42] = 0x00; reg[0][0x63] = 0x02;
+        CHECK(readSetting(13, &tv) && tv == 0 && writeSetting(13, 1) && readSetting(13, &tv) && tv == 1 && (reg[0][0x10] & 0x20) == 0);
+        CHECK(readSetting(6, &tv) && tv == 0 && writeSetting(6, 1) && readSetting(6, &tv) && tv == 1 && (reg[0][0x42] & 0x80) == 0x80);
+        CHECK(readSetting(7, &tv) && tv == 0 && writeSetting(7, -15) && readSetting(7, &tv) && tv == -15 && !writeSetting(7, 31));
+        CHECK(readSetting(1, &tv) && tv == 0 && writeSetting(1, 2) && readSetting(1, &tv) && tv == 2 && !writeSetting(1, 1));
+        CHECK(!readSetting(2, &tv) && !readSetting(3, &tv));
+        pid = 0x00C4; reg[0][0x40] = 0x00; reg[7][0x42] = 0x29; reg[6][0x62] = 0x20;
+        CHECK(readSetting(2, &tv) && tv == 0 && writeSetting(2, 1) && readSetting(2, &tv) && tv == 1 && !readSetting(3, &tv));
+        pid = 0x0084; reg[0][0x40] = 0x00; reg[7][0x42] = 0x2F; reg[13][0x48] = 0xDC;
+        CHECK(readSetting(2, &tv) && tv == 0 && readSetting(3, &tv) && tv == 0 && writeSetting(3, 1) && readSetting(3, &tv) && tv == 1);
+        pid = 0x00E5; mockV4pPersistActive = 1; mockV4pFps = 5;
+        CHECK(!readSetting(2, &tv));
+        mockV4pFps = 0;
     }
     printf("PASS %d offline checks; transport is a mock, no HID.\n", sent);
     return 0;

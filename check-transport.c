@@ -388,7 +388,7 @@ int main(void) {
                 BYTE g3W[4] = {1, 0, 0x56, 0x0d};
                 BYTE g3R[4] = {2, 0, 0x00, 0};
                 BYTE g3PSet[6] = {3, 0x01, 0x00, 0x02, 0x02, 0x00};
-                BYTE g3PClr[5] = {3, 0xFF, 0, 0, 0};
+                BYTE g3PClr[6] = {3, 0xFF, 0, 0, 0, 0};
                 BYTE g3PGet[7] = {4, 0, 0, 0, 0, 0, 0};
                 int gi;
                 for (gi = 0; gi < 2; gi++) {
@@ -404,32 +404,74 @@ int main(void) {
                     packets = 0; reply = 0;
                     CHECK(commandStatus(11, 0x86, g3PSet, 6, out, &st) && packets == 1 && st == 2 && out[0] == 0xaa);
                     packets = 0; reply = 0;
-                    CHECK(commandStatus(11, 0x86, g3PClr, 5, out, &st) && packets == 1 && st == 2 && out[0] == 0xaa);
+                    CHECK(commandStatus(11, 0x86, g3PClr, 6, out, &st) && packets == 1 && st == 2 && out[0] == 0xaa);
                     packets = 0; reply = 0;
                     CHECK(commandStatus(11, 0x86, g3PGet, 7, out, &st) && packets == 1 && st == 2 && out[0] == 0xaa);
                 }
             }
-            /* PAW3399 / Focus X 26K DEV_SPI_SYNC_ONLY: allow 0D:48 only, block PAW3950 regs & Frame Sync */
+            /* PAW3399 (007A/7B/7C/7D/84/91): allow 0D:48, 00:40, 07:42; block 06:62 & Frame Sync */
             {
-                unsigned short syncPids[8] = {0x007A, 0x007B, 0x007C, 0x007D, 0x0084, 0x0091, 0x00C4, 0x00C5};
-                BYTE syncW[4] = {1, 13, 0x48, 0xdc};
-                BYTE syncR[4] = {2, 13, 0x48, 0};
-                BYTE badRegW[4] = {1, 7, 0x42, 0x11};
-                BYTE badRegR[4] = {2, 0, 0x40, 0};
+                unsigned short pawPids[6] = {0x007A, 0x007B, 0x007C, 0x007D, 0x0084, 0x0091};
+                BYTE syncW[4] = {1, 13, 0x48, 0xdc}, syncR[4] = {2, 13, 0x48, 0};
+                BYTE fpsW[4] = {1, 7, 0x42, 0x2F}, restR[4] = {2, 0, 0x40, 0};
+                BYTE badRegW[4] = {1, 6, 0x62, 0x20};
                 int si;
-                for (si = 0; si < 8; si++) {
-                    activePid = syncPids[si]; activeDev = lookupRazerDevice(activePid);
+                for (si = 0; si < 6; si++) {
+                    activePid = pawPids[si]; activeDev = lookupRazerDevice(activePid);
                     packets = 0; reply = 0;
                     CHECK(!commandStatus(11, 0x86, badRegW, 4, out, &st) && packets == 0 && st == 5);
-                    CHECK(!commandStatus(11, 0x86, badRegR, 4, out, &st) && packets == 0 && st == 5);
                     CHECK(!commandStatus(11, 0x86, fsSet, 6, out, &st) && packets == 0 && st == 5);
                     CHECK(!commandStatus(11, 0x86, fsGet, 25, out, &st) && packets == 0 && st == 5);
                     CHECK(!commandStatus(11, 0x86, fsRst, 4, out, &st) && packets == 0 && st == 5);
-                    packets = 0; reply = 0;
-                    CHECK(commandStatus(11, 0x86, syncW, 4, out, &st) && packets == 1 && st == 2 && out[0] == 0xaa);
-                    packets = 0; reply = 0;
-                    CHECK(commandStatus(11, 0x86, syncR, 4, out, &st) && packets == 1 && st == 2 && out[0] == 0xaa);
+                    packets = 0; reply = 0; CHECK(commandStatus(11, 0x86, syncW, 4, out, &st) && packets == 1 && st == 2 && out[0] == 0xaa);
+                    packets = 0; reply = 0; CHECK(commandStatus(11, 0x86, syncR, 4, out, &st) && packets == 1 && st == 2 && out[0] == 0xaa);
+                    packets = 0; reply = 0; CHECK(commandStatus(11, 0x86, fpsW, 4, out, &st) && packets == 1 && st == 2 && out[0] == 0xaa);
+                    packets = 0; reply = 0; CHECK(commandStatus(11, 0x86, restR, 4, out, &st) && packets == 1 && st == 2 && out[0] == 0xaa);
                 }
+            }
+            /* Focus X 26K (00C4/00C5): allow 00:40, 07:42, 06:62; block 0D:48 & Frame Sync */
+            {
+                unsigned short fxPids[2] = {0x00C4, 0x00C5};
+                BYTE fxR[4] = {2, 0, 0x40, 0}, fxW1[4] = {1, 7, 0x42, 0x29}, fxW2[4] = {1, 6, 0x62, 0x20};
+                BYTE badSync[4] = {2, 13, 0x48, 0};
+                int fi;
+                for (fi = 0; fi < 2; fi++) {
+                    activePid = fxPids[fi]; activeDev = lookupRazerDevice(activePid);
+                    packets = 0; reply = 0;
+                    CHECK(!commandStatus(11, 0x86, badSync, 4, out, &st) && packets == 0 && st == 5);
+                    CHECK(!commandStatus(11, 0x86, fsSet, 6, out, &st) && packets == 0 && st == 5);
+                    packets = 0; reply = 0; CHECK(commandStatus(11, 0x86, fxR, 4, out, &st) && packets == 1 && st == 2 && out[0] == 0xaa);
+                    packets = 0; reply = 0; CHECK(commandStatus(11, 0x86, fxW1, 4, out, &st) && packets == 1 && st == 2 && out[0] == 0xaa);
+                    packets = 0; reply = 0; CHECK(commandStatus(11, 0x86, fxW2, 4, out, &st) && packets == 1 && st == 2 && out[0] == 0xaa);
+                }
+            }
+            /* PMW3389 (0x0078 Viper): allow bank=0 reg<0x7F op 1/2/3/4/0x1F; block bank!=0, op=2 val!=0, Frame Sync */
+            {
+                BYTE pR[4] = {2, 0, 0x11, 0}, pW[4] = {1, 0, 0x42, 0x80}, pSave[4] = {3, 0, 0, 0}, pClr[4] = {4, 0, 0, 0};
+                BYTE pBadBank[4] = {2, 13, 0x48, 0}, pBadVal[4] = {2, 0, 0x11, 1}, pBadReg[4] = {2, 0, 0x7F, 0};
+                activePid = 0x0078; activeDev = lookupRazerDevice(activePid);
+                packets = 0; reply = 0;
+                CHECK(!commandStatus(11, 0x86, pBadBank, 4, out, &st) && packets == 0 && st == 5);
+                CHECK(!commandStatus(11, 0x86, pBadVal, 4, out, &st) && packets == 0 && st == 5);
+                CHECK(!commandStatus(11, 0x86, pBadReg, 4, out, &st) && packets == 0 && st == 5);
+                CHECK(!commandStatus(11, 0x86, fsSet, 6, out, &st) && packets == 0 && st == 5);
+                packets = 0; reply = 0; CHECK(commandStatus(11, 0x86, pR, 4, out, &st) && packets == 1 && st == 2 && out[0] == 0xaa);
+                packets = 0; reply = 0; CHECK(commandStatus(11, 0x86, pW, 4, out, &st) && packets == 1 && st == 2 && out[0] == 0xaa);
+                packets = 0; reply = 0; CHECK(commandStatus(11, 0x86, pSave, 4, out, &st) && packets == 1 && st == 2 && out[0] == 0xaa);
+                packets = 0; reply = 0; CHECK(commandStatus(11, 0x86, pClr, 4, out, &st) && packets == 1 && st == 2 && out[0] == 0xaa);
+            }
+            /* 8K Proxy Dongle (0x00B3): block 0B:86 before probeSensorHook, unlock only after successful probe */
+            {
+                BYTE pW[4] = {1, 13, 0x48, 0xfc};
+                activePid = 0x00B3; activeDev = lookupRazerDevice(activePid);
+                proxySpiVerifiedPid = 0; proxySpiVerifiedHandle = INVALID_HANDLE_VALUE; proxySpiVerifiedTx = 0;
+                packets = 0; reply = 0;
+                CHECK(!proxySpiVerified());
+                CHECK(!commandStatus(11, 0x86, pW, 4, out, &st) && packets == 0 && st == 5);
+                packets = 0; reply = 0;
+                CHECK(probeSensorHook() == 1 && proxySpiVerified());
+                packets = 0; reply = 0;
+                CHECK(commandStatus(11, 0x86, pW, 4, out, &st) && packets == 1 && st == 2 && out[0] == 0xaa);
             }
             activePid = 0x00C1; activeDev = lookupRazerDevice(0x00C1);
         }

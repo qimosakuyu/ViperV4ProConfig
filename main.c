@@ -37,7 +37,7 @@ typedef struct {
     int rxSlots, rxSlotVerOK;
     int activeStage, activeStageOK, rateStored, rateStoredOK;
     PollingState polling;
-    int maxDpi, maxPollingHz, isWireless, hasReceiver, hasBattery, hasRxLed, isDryCell, isBluetooth, isRxPollingProxy, spiAllowed, spiSyncOnly, spiGen3, hasAsymLod, hasPollingV2, hasPollingV2Stored, hasDpiStages, hasDynSens, mapCount;
+    int maxDpi, maxPollingHz, isWireless, hasReceiver, hasBattery, hasRxLed, isDryCell, isBluetooth, isRxPollingProxy, spiAllowed, spiPaw3399, spiFocusX26k, spiPmw3389, spiGen3, hasAsymLod, hasPollingV2, hasPollingV2Stored, hasDpiStages, hasDynSens, mapCount;
     int hook;
     AuthFingerprintInfo auth;
     FrameSyncInfo fs;
@@ -127,12 +127,27 @@ static int needsSensorHook(int key) {
     return (key >= 2 && key <= 5) || key == 12 || key == 13 || key == 15 || key == 16;
 }
 
+static int fpsPresetCountForState(const Snapshot *s) {
+    if (s && s->spiGen3) return V4P_FPS_PRESET_COUNT;
+    if (s && (s->spiPaw3399 || s->spiFocusX26k)) return 2;
+    return FPS_PRESET_COUNT;
+}
+
+static int deviceAllowsSensorKey(const Snapshot *s, int k) {
+    if (s->spiAllowed) return 1;
+    if (s->spiGen3) return k != 3 && k != 16;
+    if (s->spiPaw3399) return k == 2 || k == 3 || k == 13;
+    if (s->spiFocusX26k) return k == 2 || k == 13;
+    if (s->spiPmw3389) return k == 13;
+    return 0;
+}
+
 static void readAvailableSettings(Snapshot *s, int (*reader)(int, int *), int firstKey) {
     int k;
     for (k = firstKey; k < KEYS; k++) {
         if (k == 14 && !s->hasRxLed) { s->valid[k] = 0; continue; }
         if ((k == 8 || k == 9) && !s->isWireless && !s->hasBattery) { s->valid[k] = 0; continue; }
-        if (needsSensorHook(k) && !(s->spiAllowed || (k == 3 && s->spiSyncOnly) || (s->spiGen3 && k != 3 && k != 16))) { s->valid[k] = 0; continue; }
+        if (needsSensorHook(k) && !deviceAllowsSensorKey(s, k)) { s->valid[k] = 0; continue; }
         s->valid[k] = (!needsSensorHook(k) || s->hook == 1) && reader(k, &s->value[k]);
     }
 }
@@ -150,7 +165,9 @@ static void applyDeviceCapsForPid(Snapshot *s, int pid) {
     s->isBluetooth = devHasCap(dev, DEV_BLUETOOTH);
     s->isRxPollingProxy = devHasCap(dev, DEV_RX_POLLING_PROXY);
     s->spiAllowed = (findKnownRazerDevice(pid) != NULL) && devHasCap(dev, DEV_SPI_ALLOW);
-    s->spiSyncOnly = (findKnownRazerDevice(pid) != NULL) && devHasCap(dev, DEV_SPI_SYNC_ONLY);
+    s->spiPaw3399 = (findKnownRazerDevice(pid) != NULL) && devHasCap(dev, DEV_SPI_PAW3399);
+    s->spiFocusX26k = (findKnownRazerDevice(pid) != NULL) && devHasCap(dev, DEV_SPI_FOCUSX26K);
+    s->spiPmw3389 = (findKnownRazerDevice(pid) != NULL) && devHasCap(dev, DEV_SPI_PMW3389);
     s->spiGen3 = (findKnownRazerDevice(pid) != NULL) && devHasCap(dev, DEV_SPI_GEN3_V4P);
 }
 
@@ -220,8 +237,9 @@ static void readAll(Snapshot *s) {
     if (devHasCap(findKnownRazerDevice(s->pid), DEV_POLL_ONLY)) return;
     s->stagesOK = readStagesEx(s->table, &s->hasDpiStages);
     if (s->stagesOK && s->hasDpiStages) s->activeStageOK = readActiveStage(&s->activeStage);
-    s->hook = (s->spiAllowed || s->spiSyncOnly || s->spiGen3) ? probeSensorHook() : 0;
-    if ((s->spiAllowed || s->spiGen3 || s->spiSyncOnly) && s->hook == 1) {
+    s->hook = (s->spiAllowed || s->spiGen3 || s->spiPaw3399 || s->spiFocusX26k || s->spiPmw3389 || s->isRxPollingProxy) ? probeSensorHook() : 0;
+    if (s->isRxPollingProxy && s->hook == 1) s->spiAllowed = 1;
+    if ((s->spiAllowed || s->spiGen3 || s->spiPaw3399 || s->spiFocusX26k || s->spiPmw3389) && s->hook == 1) {
         if (s->spiAllowed || s->spiGen3) refreshFs(&s->fs);
         readAuthFingerprint(&s->auth);
     }
@@ -931,7 +949,7 @@ static void render(void) {
             if (state.hasAsymLod && state.valid[i]) { setLodPairUI(state.value[i] >> 8, state.value[i] & 255); }
             else { clearLodPairUI(); }
         } else if (i == 2) {
-            choose(id, state.valid[i] ? (state.value[i] >= 0 ? state.value[i] : (state.spiGen3 ? V4P_FPS_PRESET_COUNT : FPS_PRESET_COUNT)) : -1);
+            choose(id, state.valid[i] ? (state.value[i] >= 0 ? state.value[i] : fpsPresetCountForState(&state)) : -1);
         } else if (i == 5) {
             choose(id, state.valid[i] ? (state.value[i] >= 0 ? state.value[i] : (state.spiGen3 ? V4P_LANDING_PRESET_COUNT : LANDING_PRESET_COUNT)) : -1);
         } else if (i == 15) {
@@ -1039,7 +1057,7 @@ static int valueFromUI(int k, int *v) {
     }
     n = choice(keyToId(k));
     if (n < 0) return 0;
-    if (k == 2 && n >= (state.spiGen3 ? V4P_FPS_PRESET_COUNT : FPS_PRESET_COUNT)) return 0;
+    if (k == 2 && n >= fpsPresetCountForState(&state)) return 0;
     if (k == 5 && n >= (state.spiGen3 ? V4P_LANDING_PRESET_COUNT : LANDING_PRESET_COUNT)) return 0;
     if (k == 15 && n >= DEADZONE_PRESET_COUNT) return 0;
     if (k == 16 && n >= HIGHDPI_PRESET_COUNT) return 0;
@@ -1112,7 +1130,7 @@ static int collectInto(Job *dst) {
         if (k == 2 && !state.spiGen3 && frameSyncLocksFps(&state.fs)) {
             marks[2] = 0; continue;
         }
-        if (k == 2 && choice(202) >= (state.spiGen3 ? V4P_FPS_PRESET_COUNT : FPS_PRESET_COUNT)) {
+        if (k == 2 && choice(202) >= fpsPresetCountForState(&state)) {
             /* Custom/Unlisted placeholder is read-only; do not block other edits or export. */
             continue;
         }

@@ -528,7 +528,7 @@ static int verifyFinalApplySnapshot(Job *doneJob) {
 static void syncFpsComboAfterFs(void) {
     if (ui(202) && (state.spiGen3 || !frameSyncLocksFps(&state.fs)) && state.hook == 1 && state.valid[2] && !marks[2]) {
         int prevRender = rendering; rendering = 1;
-        choose(202, state.value[2] >= 0 ? state.value[2] : (state.spiGen3 ? V4P_FPS_PRESET_COUNT : FPS_PRESET_COUNT));
+        choose(202, state.value[2] >= 0 ? state.value[2] : fpsPresetCountForState(&state));
         rendering = prevRender;
     }
 }
@@ -837,7 +837,7 @@ static void handleControl(int id, int event) {
             marks[2] = 0;
             if (ui(202) && state.hook == 1 && state.valid[2]) {
                 int prevRender = rendering; rendering = 1;
-                choose(202, state.value[2] >= 0 ? state.value[2] : (state.spiGen3 ? V4P_FPS_PRESET_COUNT : FPS_PRESET_COUNT));
+                choose(202, state.value[2] >= 0 ? state.value[2] : fpsPresetCountForState(&state));
                 rendering = prevRender;
             }
             inputsChanged();
@@ -878,7 +878,7 @@ static void handleControl(int id, int event) {
         else { key = id - 200; if (id == 211) key = 10; if (id >= 212) key = id - 201; }
         {
             int limit = -1;
-            if (id == 202) limit = state.spiGen3 ? V4P_FPS_PRESET_COUNT : FPS_PRESET_COUNT;
+            if (id == 202) limit = fpsPresetCountForState(&state);
             else if (id == 205) limit = state.spiGen3 ? V4P_LANDING_PRESET_COUNT : LANDING_PRESET_COUNT;
             else if (id == 220) limit = state.spiGen3 ? V4P_DEADZONE_PRESET_COUNT : DEADZONE_PRESET_COUNT;
             else if (id == 221) limit = HIGHDPI_PRESET_COUNT;
