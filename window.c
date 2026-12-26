@@ -732,7 +732,7 @@ static void handleControl(int id, int event) {
         EnableWindow(ui(211), isDeviceEditable() && state.valid[1] && state.hasAsymLod && choice(201) == 3);
         choose(510, layer); maps(); SendMessageW(ui(511), LB_SETCURSEL, target, 0); choose(513, donor);
         rendering = 0; syncCurveControlsForMode(); inputsChanged();
-        SetWindowTextW(root, offline ? tr(L"ViperV4ProConfig — Offline Preview", L"ViperV4ProConfig — 离线预览") : L"ViperV4ProConfig v1.1.1");
+        SetWindowTextW(root, offline ? tr(L"ViperV4ProConfig — Offline Preview", L"ViperV4ProConfig — 离线预览") : L"ViperV4ProConfig v1.1.2-rc1");
         status(offline ? tr(L"Offline preview", L"离线预览") : connectionStatus(job.wirelessNoReply));
         return;
     }
@@ -1549,7 +1549,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev, LPSTR commandLine, int sh
         DWORD style = WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
         AdjustWindowRect(&rect, style, FALSE);
         w = CreateWindowExW(WS_EX_CONTROLPARENT, wc.lpszClassName,
-            offline ? tr(L"ViperV4ProConfig — Offline Preview", L"ViperV4ProConfig — 离线预览") : L"ViperV4ProConfig v1.1.1",
+            offline ? tr(L"ViperV4ProConfig — Offline Preview", L"ViperV4ProConfig — 离线预览") : L"ViperV4ProConfig v1.1.2-rc1",
             style, CW_USEDEFAULT, CW_USEDEFAULT, rect.right - rect.left, rect.bottom - rect.top,
             NULL, NULL, instance, NULL);
     }
