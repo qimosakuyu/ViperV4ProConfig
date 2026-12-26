@@ -2228,7 +2228,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev, LPSTR commandLine, int sh
             if (SendMessageW(ui(201), CB_GETCOUNT, 0, 0) != 3 || IsWindowEnabled(ui(210)) || IsWindowEnabled(ui(211))) return 244;
             /* Import .rzp with Setting 1 3 + Setting 10 on unsupported PID -> rejected/skipped, marks[10]==0 */
             if (GetTempPathW(MAX_PATH, tmpDir) > 0) {
-                swprintf(rzpPath, MAX_PATH, L"%srazer_l3_asym_test.rzp", tmpDir);
+                formatArray(rzpPath, L"%lsrazer_l3_asym_test.rzp", tmpDir);
                 fp = _wfopen(rzpPath, L"wb");
                 if (fp) {
                     fprintf(fp, "RazerProfile 2\nStages 0 0\nSetting 1 3\nSetting 10 2565\n");

@@ -268,7 +268,7 @@ static int minReplyLen(int cls, int cmd, int reqLen) {
     if (cls == 0x02 && cmd == 0x84) return 2;
     if (cls == 0x02 && cmd == 0x8c) return 10;
     if (cls == 0x0b && cmd == 0x92) return 3;
-    if (cls == 0x0b && cmd == 0x93) return 5;
+    if (cls == 0x0b && cmd == 0x93) return reqLen >= 5 ? reqLen : 5;
     if (cls == 0x07 && (cmd == 0x80 || cmd == 0x83 || cmd == 0x84)) return 2;
     if (cls == 0x0b && (cmd == 0x90 || cmd == 0x91)) return 2;
     if (cls == 0x0b && cmd == 0x94) return 3;
