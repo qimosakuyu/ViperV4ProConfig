@@ -78,11 +78,11 @@
 
 ### 2.9 着陆响应 / Landing Response (Focus Pro 50K Gen-3)
 
-- **开了有什么用（ON）**: 切换增强着陆档位（02/02 或 02/20）：调整抬鼠重新落回鼠标垫那一瞬间的追踪恢复特性，抑制落点跳帧。
-- **关了有什么用（OFF）**: 默认原厂档位（00/00）：保持 Focus Pro 50K Gen-3 出厂标定的落地恢复行为。
-- **专业术语说明**: 联合写入 Gen-3 寄存器 12:0x4D 与 24:0x54（支持 00/00 原厂、02/02 中档、02/20 强抑制），精细调节传感器重新贴近表面时的表面锁定门槛与恢复滤波。
-- **大白话说明**: 专门管抬起鼠标再放回垫子那一瞬间的手感。觉得抬鼠放下时准星会咯噔跳一下的，可以切档试试；平时没异常就保持 00/00 原厂。
-- **English Guide**: **Tuned (02/02 or 02/20):** Adjusts surface re-lock behavior on mouse touchdown via Gen-3 regs 12:0x4D + 24:0x54 to suppress landing jumps. **Stock (00/00):** Factory landing calibration.
+- **开了有什么用（ON）**: 切换零阻尼裸感（00/00）或 V3P 干脆档（02/02）：削弱原厂落地阻尼，抬鼠回落瞬间更干脆跟手。
+- **关了有什么用（OFF）**: 默认原厂柔稳档（02/20）：保持 Focus Pro 50K Gen-3 出厂标定的落地恢复与防跳抑制。
+- **专业术语说明**: 联合写入 Gen-3 寄存器 12:0x4D 与 24:0x54（支持 00/00 零阻尼裸感、02/02 V3P 干脆档、02/20 V4P 原厂柔稳档），精细调节传感器重新贴近表面时的表面锁定门槛与恢复滤波。
+- **大白话说明**: 专门管抬起鼠标再放回垫子那一瞬间的手感。原厂默认是 02/20 柔稳防跳，觉得偏黏可以切 02/02 或 00/00 裸感试试。
+- **English Guide**: **Tuned (00/00 Zero-Damping or 02/02 V3P Crisp):** Reduces factory landing damping via Gen-3 regs 12:0x4D + 24:0x54 for snappier touchdown feel. **Stock (02/20 Soft):** Factory V4 Pro landing calibration.
 
 ### 2.10 回报率 / Polling Rate (125Hz - 8000Hz)
 
@@ -128,9 +128,9 @@
 
 - **开了有什么用（ON）**: 使用多套配置档与 --selftest：不同游戏一键切换整套参数，并可随时导出诊断日志排查通信问题。
 - **关了有什么用（OFF）**: 单配置即开即用：改完直接关闭软件，零后台常驻进程、零内存占用。
-- **专业术语说明**: 纯 Win32 C 单文件架构（约 230KB，无 .NET/Electron/常驻服务），支持本地配置持久化与无硬件离线自检（--selftest --zh / --en）。
+- **专业术语说明**: 纯 Win32 C 单文件架构（约 310KB，无 .NET/Electron/常驻服务），支持本地配置持久化与无硬件离线自检（--selftest --zh / --en）。
 - **大白话说明**: 整个驱动就是一个两百多 KB 的小单文件，不装雷云、不开后台服务、不占内存。调完直接关掉就行，也能存几套方案给不同游戏切着用。
-- **English Guide**: **Zero-Bloat Standalone EXE (~230 KB):** Pure Win32 C with no background daemon, no telemetry, multi-profile save/load, and built-in offline diagnostics (--selftest).
+- **English Guide**: **Zero-Bloat Standalone EXE (~310 KB):** Pure Win32 C with no background daemon, no telemetry, multi-profile save/load, and built-in offline diagnostics (--selftest).
 
 ## 3. 使用说明与安全回滚 / Usage & Safe Rollback Guide
 

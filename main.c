@@ -962,7 +962,7 @@ static void render(void) {
         } else if (i == 5) {
             choose(id, state.valid[i] ? (state.value[i] >= 0 ? state.value[i] : (state.spiGen3 ? V4P_LANDING_PRESET_COUNT : LANDING_PRESET_COUNT)) : -1);
         } else if (i == 15) {
-            choose(id, state.valid[i] ? (state.value[i] >= 0 ? state.value[i] : DEADZONE_PRESET_COUNT) : -1);
+            choose(id, state.valid[i] ? (state.value[i] >= 0 ? state.value[i] : (state.spiGen3 ? V4P_DEADZONE_PRESET_COUNT : DEADZONE_PRESET_COUNT)) : -1);
         } else if (i == 16) {
             choose(id, state.valid[i] ? (state.value[i] >= 0 ? state.value[i] : HIGHDPI_PRESET_COUNT) : -1);
         } else {
@@ -1148,7 +1148,7 @@ static int collectInto(Job *dst) {
             /* Mode default/unlisted landing placeholder is read-only; do not block other edits or export. */
             continue;
         }
-        if (k == 15 && choice(220) >= DEADZONE_PRESET_COUNT) {
+        if (k == 15 && choice(220) >= (state.spiGen3 ? V4P_DEADZONE_PRESET_COUNT : DEADZONE_PRESET_COUNT)) {
             /* Unlisted rest deadzone placeholder is read-only; do not block other edits or export. */
             continue;
         }

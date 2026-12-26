@@ -878,13 +878,15 @@ static int v4pWriteFrameSyncConfig(int mode)
 
 static int v4pResetFrameSyncTelemetry(void)
 {
-    int curHz = 0, ok = 1, hadPrev = 0, prevAct = 0;
+    int curHz = 0, ok = 1, hadPrev = 0, prevAct = 0, pSt = -1;
     Byte pf = 0, pdz = 0, pla = 0, plb = 0, pfps = 0;
     PollingState ps;
+    presetRollbackFailed = 0;
     if (!deviceAllowsSpiGen3()) return 0;
     if (!readPollingState(&ps) || ps.rate <= 0) return 0;
     curHz = ps.rate;
-    hadPrev = v4pReadPersist(&prevAct, &pf, &pdz, &pla, &plb, &pfps);
+    hadPrev = v4pReadPersistStatus(&prevAct, &pf, &pdz, &pla, &plb, &pfps, &pSt);
+    if (!hadPrev && pSt != 5) return 0;
     if (!v4pClearPersist()) return 0;
     if (!v4pEnsureLock(curHz)) {
         if (!v4pRestorePersist(hadPrev, prevAct, pf, pdz, pla, plb, pfps)) presetRollbackFailed = 1;

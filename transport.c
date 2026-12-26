@@ -375,7 +375,7 @@ static int exchangeChecked(HANDLE h, int txid, int cls, int cmd, const BYTE *arg
                 if (len == 4 && (t[9] == 3 || t[9] == 4)) {
                     allowedReg = (t[10] == 0 && t[11] == 0 && t[12] == 0);
                 } else if (len == 4 && (t[9] == 1 || t[9] == 2)) {
-                    allowedReg = (t[10] == 0 && t[11] < 0x7F && (t[9] == 1 || t[12] == 0));
+                    allowedReg = (t[10] == 0 && (t[11] == 0x10 || t[11] == 0x11 || t[11] == 0x42 || t[11] == 0x63) && (t[9] == 1 || t[12] == 0));
                 }
             } else if (len == 4 && (t[9] == 1 || (t[9] == 2 && t[12] == 0))) {
                 if (paw3399Spi) {
