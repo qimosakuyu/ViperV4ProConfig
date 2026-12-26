@@ -47,3 +47,11 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
   - `0x00B3 / 0x00A4`（8K 代理接收器）：取消无条件 SPI 放行，改为 `probeSensorHook` 动态探测通过后才解锁。
   - `PAW3399`（6 款 PID）、`Focus X 26K`（`00C4/00C5`）、`PMW3389`（`0078`）：分别按独立能力位与寄存器白名单精准放行，未登记 PID 传输层默认只读。
 - **离线构建与自检**：在仓库根目录运行 `powershell -ExecutionPolicy Bypass -File .\build.ps1`，全流程使用离线 Mock 传输层，不触碰任何物理鼠标硬件。
+
+<!-- LEGAL-NOTICE:START -->
+## 免责与合规边界 / Disclaimer & Boundaries
+- **非官方与商标 / Non-Affiliation**：独立社区项目，与 Razer Inc. 无关联或背书，商标归原权利人所有；依据本仓 [LICENSE](LICENSE)（非商用许可）按原样（AS-IS）提供，底层配置写入风险自担。
+- **纯用户态与反作弊边界 / User-Mode HID Only**：仅通过标准用户态 HID/WinUSB 读写设备参数，零内核驱动、零游戏进程注入/内存读写、零宏或自动化；建议写入板载后完全退出程序再启动竞技游戏，反作弊与赛事合规由用户自负。
+- **免费防骗 / Free & Anti-Scam**：完整源码与官方发布包均在 GitHub 免费获取，严禁商用与二手平台付费倒卖；第三方渠道文件不保证未被篡改，作者不提供付费售后。
+- **权利人通道与完整条款 / Contact & Full Terms**：权利人如有异议请通过 [GitHub Issues](https://github.com/qimosakuyu/ViperV4ProConfig/issues) 联系核实处理；完整条款见 [DISCLAIMER.md](https://github.com/qimosakuyu/qimosakuyu/blob/main/DISCLAIMER.md)。
+<!-- LEGAL-NOTICE:END -->
