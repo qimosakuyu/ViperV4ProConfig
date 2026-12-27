@@ -18,7 +18,9 @@ enum {
     RECEIVER_TX = 0xff,
     DEVICE_LIMIT = 32,
     ST_IO_ERROR = -1,
-    ST_SHORT_REPLY = -2
+    ST_SHORT_REPLY = -2,
+    ST_ACCESS_DENIED = -3,
+    ST_DISCONNECTED = -4
 };
 
 typedef struct {
@@ -262,7 +264,7 @@ static int minReplyLen(int cls, int cmd, int reqLen) {
     if (cls == 0x00 && cmd == 0x93) return 8;
     if (cls == 0x00 && (cmd == 0x85 || cmd == 0xb8 || cmd == 0xba)) return 1;
     if (cls == 0x00 && (cmd == 0x05 || cmd == 0x40)) return 0;
-    if (cls == 0x0b && cmd == 0x86) return reqLen == 25 ? 25 : (reqLen == 17 ? 17 : (reqLen == 7 ? 7 : (reqLen == 6 || reqLen == 5 ? 5 : 4)));
+    if (cls == 0x0b && cmd == 0x86) return reqLen == 25 ? 25 : (reqLen == 17 ? 17 : (reqLen == 7 ? 7 : ((reqLen == 6 || reqLen == 5 || reqLen == 8) ? 5 : 4)));
     if (cls == 0x0b && cmd == 0x8b) return 4;
     if (cls == 0x0b && cmd == 0x85) return 5;
     if (cls == 0x04 && cmd == 0x85) return 5;
@@ -295,6 +297,25 @@ static int rateOnlyPacket(int pid, int cmd, int len, const BYTE *args) {
     case 0x00E2: case 0x00E3: case 0x00F1: return 1;
     default: return 0;
     }
+}
+
+static BOOL WINAPI defaultCloseTransportHandle(HANDLE h) { return CloseHandle(h); }
+static BOOL (WINAPI *closeTransportHandle)(HANDLE) = defaultCloseTransportHandle;
+
+static int classifyIoError(HANDLE h) {
+    DWORD err = GetLastError();
+    if (err == ERROR_ACCESS_DENIED) return ST_ACCESS_DENIED;
+    if (err == ERROR_DEVICE_NOT_CONNECTED || err == ERROR_GEN_FAILURE || err == ERROR_INVALID_HANDLE) {
+        if (h != INVALID_HANDLE_VALUE && h == active) {
+            active = INVALID_HANDLE_VALUE;
+            activePid = 0;
+            activeDev = NULL;
+            activeTx = MOUSE_TX;
+            if (err != ERROR_INVALID_HANDLE && closeTransportHandle) closeTransportHandle(h);
+        }
+        return ST_DISCONNECTED;
+    }
+    return ST_IO_ERROR;
 }
 
 static int exchangeChecked(HANDLE h, int txid, int cls, int cmd, const BYTE *args,
@@ -355,9 +376,12 @@ static int exchangeChecked(HANDLE h, int txid, int cls, int cmd, const BYTE *arg
                     return 0;
                 }
                 readOnly = t[9] == 2;
-            } else if (len == 6 && t[9] == 3) {
-                int isClear = (t[10] == 0xFF && t[11] == 0 && t[12] == 0 && t[13] == 0 && t[14] == 0);
-                int isPersist = ((t[10] & ~0x1F) == 0 && t[11] <= 0x3F && t[14] <= 4);
+            } else if ((len == 6 || len == 8) && t[9] == 3) {
+                /* v1.13.00 accepts the full 8-byte clear frame; extra tail bytes must be zero. */
+                int isClear = (t[10] == 0xFF && t[11] == 0 && t[12] == 0 && t[13] == 0 && t[14] == 0 &&
+                              (len == 6 || (t[15] == 0 && t[16] == 0)));
+                int isPersist = ((t[10] & ~0x1F) == 0 && t[11] <= 0x3F && t[14] <= 4 &&
+                                 (len == 6 || (t[15] == 0 && t[16] == 0)));
                 if (!isClear && !isPersist) {
                     if (replyStatus) *replyStatus = 5;
                     return 0;
@@ -431,7 +455,7 @@ static int exchangeChecked(HANDLE h, int txid, int cls, int cmd, const BYTE *arg
         int maxPolls = wireless ? 8 : 5;
         if (replyStatus) *replyStatus = ST_IO_ERROR;
         if (!api.set(h, t, REPORT_BYTES)) {
-            if (replyStatus) *replyStatus = ST_IO_ERROR;
+            if (replyStatus) *replyStatus = classifyIoError(h);
             return 0;
         }
         Sleep(wireless ? (attempt ? 80 : 50) : (attempt ? 65 : 30));
@@ -439,7 +463,7 @@ static int exchangeChecked(HANDLE h, int txid, int cls, int cmd, const BYTE *arg
         for (poll = 0; poll < maxPolls; ++poll) {
             memset(r, 0, sizeof(r));
             if (!api.get(h, r, REPORT_BYTES)) {
-                if (replyStatus) *replyStatus = ST_IO_ERROR;
+                if (replyStatus) *replyStatus = classifyIoError(h);
                 return 0;
             }
             matched = matches(r, t);
@@ -465,7 +489,7 @@ static int exchangeChecked(HANDLE h, int txid, int cls, int cmd, const BYTE *arg
                     if (replyStatus) *replyStatus = ST_IO_ERROR;
                     return 0;
                 }
-                if (r[6] < (BYTE)minReplyLen(cls, cmd, len) || (cls == 0x02 && cmd == 0x84 && r[9] <= 16 && r[6] < (BYTE)(1 + r[9])) || (cls == 0x0b && cmd == 0x85 && r[6] == 5 && r[11] == 4 && r[12] <= r[13])) {
+                if (r[6] < (BYTE)minReplyLen(cls, cmd, len) || (cls == 0x02 && cmd == 0x84 && r[9] <= 40 && r[6] < (BYTE)(1 + r[9])) || (cls == 0x0b && cmd == 0x85 && r[6] == 5 && r[11] == 4 && r[12] <= r[13])) {
                     if (replyStatus) *replyStatus = ST_SHORT_REPLY;
                     return 0;
                 }
@@ -485,7 +509,12 @@ static int exchangeChecked(HANDLE h, int txid, int cls, int cmd, const BYTE *arg
                     int copyLen = r[6];
                     /* OpenRazer / HyperPolling 00:C0 with len=1 replies r[6]=1 while placing the rate mask in r[10]. */
                     if (cls == 0x00 && cmd == 0xc0 && len == 1 && r[6] == 1) copyLen = 2;
-                    memcpy(out, r + 9, copyLen);
+                    /* Defensive clamp: never copy beyond ARG_BYTES even if the earlier checks change. */
+                    if (copyLen > ARG_BYTES) {
+                        if (replyStatus) *replyStatus = ST_IO_ERROR;
+                        return 0;
+                    }
+                    memcpy(out, r + 9, (size_t)copyLen);
                 }
                 return 1;
             }
@@ -645,7 +674,7 @@ static void addInterface(const wchar_t *path) {
                 discoveredProbed[dupIdx] = probeInterfaceRank(hOld, dev);
                 CloseHandle(hOld);
             } else {
-                discoveredProbed[dupIdx] = 0;
+                discoveredProbed[dupIdx] = -1;
             }
         }
         CloseHandle(h);
@@ -852,8 +881,15 @@ void disconnectDevice(void) {
 }
 
 int commandStatus(int cls, int cmd, unsigned char *args, int len, unsigned char out[80], int *outStatus) {
-    int ok, tx, status = ST_IO_ERROR;
+    int ok = 0, tx, status = ST_IO_ERROR;
     enterTransport();
+    if (active == INVALID_HANDLE_VALUE || activePid == 0) {
+        if (out) memset(out, 0, ARG_BYTES);
+        lastStatus = status;
+        LeaveCriticalSection(&guard);
+        if (outStatus) *outStatus = status;
+        return 0;
+    }
     tx = activeTx ? activeTx : MOUSE_TX;
     ok = exchangeStatus(active, tx, cls, cmd, args, len, out, &status);
     traceRateCommand(tx, cls, cmd, args, len, out, ok, status);
@@ -871,6 +907,13 @@ int receiverCommandStatus(int cls, int cmd, unsigned char *args, int len, unsign
     int ok = 0, status = 0;
     const RazerDeviceInfo *dev;
     enterTransport();
+    if (active == INVALID_HANDLE_VALUE || activePid == 0) {
+        if (out) memset(out, 0, ARG_BYTES);
+        lastStatus = ST_IO_ERROR;
+        LeaveCriticalSection(&guard);
+        if (outStatus) *outStatus = ST_IO_ERROR;
+        return 0;
+    }
     dev = currentDeviceInfoUnlocked();
     /* Wired Viper 8KHz uses FF only for the paired polling SET.
        Do not grant it receiver capabilities or arbitrary FF commands. */

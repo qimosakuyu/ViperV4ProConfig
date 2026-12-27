@@ -29,6 +29,7 @@ static BOOLEAN WINAPI getReport(HANDLE h, void *buf, ULONG size) {
         if (sel>1) return FALSE;
         if (mode==13) { r[6]=1; r[9]=1; r[10]=8; break; }
         if (mode==14 && sel) { r[1]=5; break; }
+        if (mode==17 && sel) { r[1]=5; break; }
         if (mode==12 && sel && last[2]==0xff) { r[10]=(BYTE)saved; break; }
         if (mode==12 && sel) { r[10]=(BYTE)runtime; break; }
         if (mode==1 || mode==4 || mode==7) {
@@ -44,7 +45,7 @@ static BOOLEAN WINAPI getReport(HANDLE h, void *buf, ULONG size) {
         writes++;
         if (sel) {
             savedWrites++;
-            if(mode==4){r[1]=5;break;}
+            if(mode==4 || mode==17){r[1]=5;break;}
             if(mode==12 && last[2]!=0xff) break;
             if(mode==15 || mode==16) {
                 if(runtime != last[10]) { saved=last[10]; runtime=last[10]; host=8000/saved; }
@@ -126,5 +127,23 @@ int main(void){
     rateCase(0x00c1,9);rateCase(0x00c1,10);rateCase(0x00c0,11);rateCase(0x00b3,12);
     rejectCase(13,0);
     for (int i=1;i<=5;i++) rejectCase(0,i);
+    /* R3_NO_FLASH_WHEN_STORED_ZERO */
+    {
+        PollingState ps = {0};
+        activePid = 0x00E6; activeDev = lookupRazerDevice(0x00E6); activeTx = MOUSE_TX;
+        mode = 17; runtime = 8; saved = 8; host = 1000; writes = 0; savedWrites = 0;
+        if (!readPollingState(&ps) || ps.stored != 0) {
+            printf("FAIL R3_NO_FLASH_WHEN_STORED_ZERO readPollingState stored=%d\n", ps.stored);
+            fail++;
+        } else {
+            int ok = writePollingChecked(500, &ps);
+            if (ok || savedWrites != 1) {
+                printf("FAIL R3_NO_FLASH_WHEN_STORED_ZERO ok=%d savedWrites=%d\n", ok, savedWrites);
+                fail++;
+            } else {
+                printf("PASS R3_NO_FLASH_WHEN_STORED_ZERO savedWrites=1 (0 restore flash writes)\n");
+            }
+        }
+    }
     return fail!=0;
 }

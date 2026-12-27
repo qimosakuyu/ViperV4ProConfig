@@ -9,7 +9,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-enum { DONE = WM_APP + 1, TABGET = 0x130B, TBSETPOS = WM_USER + 5, TBPOS = WM_USER, TIMER_WATCH = 12 };
+enum { DONE = WM_APP + 1, TABGET = 0x130B, TBSETPOS = WM_USER + 5, TBPOS = WM_USER, TIMER_WATCH = 11, TIMER_WAKE_RETRY = 12, TIMER_HOTPLUG_RETRY = 13 };
 enum Action { SCAN, OPEN_DEVICE, APPLY_CONFIG, MAPPING, FS_APPLY, FS_RESET, FS_REFRESH };
 
 static void formatWide(wchar_t *out, size_t count, const wchar_t *fmt, ...) {
@@ -81,8 +81,8 @@ static const int rateAll[] = {125, 250, 500, 1000, 2000, 4000, 8000};
 static HWND root;
 static Snapshot state;
 static Job job;
-static wchar_t selectedPath[512];
-static int busy, online, zh, page, rendering, offline, closing, changePending, dialogOpen;
+static wchar_t selectedPath[512], synapseConflictProc[80];
+static int busy, online, zh, page, rendering, offline, closing, changePending, dialogOpen, synapseConflictTier;
 static LONG activeGen;
 static volatile LONG doneGen;
 static int ratePersistPending, ratePersistTarget;
@@ -104,7 +104,15 @@ static int isDeviceEditable(void) {
 }
 
 static const wchar_t *tr(const wchar_t *en, const wchar_t *cn) { return zh ? cn : en; }
-static void status(const wchar_t *s) { SetWindowTextW(ui(105), s); }
+static void status(const wchar_t *s) {
+    if (synapseConflictTier >= 2 && synapseConflictProc[0] && s) {
+        wchar_t prefixed[320];
+        formatArray(prefixed, tr(L"[Synapse: %ls] %ls", L"[雷云冲突: %ls] %ls"), synapseConflictProc, s);
+        SetWindowTextW(ui(105), prefixed);
+        return;
+    }
+    SetWindowTextW(ui(105), s);
+}
 static int choice(int id) { return (int)SendMessageW(ui(id), CB_GETCURSEL, 0, 0); }
 static void choose(int id, int i) { SendMessageW(ui(id), CB_SETCURSEL, i, 0); }
 static void item(int id, const wchar_t *s) { SendMessageW(ui(id), CB_ADDSTRING, 0, (LPARAM)s); }
@@ -752,25 +760,33 @@ static void renderFrameSync(void) {
                  L"已检测到毒蝰 V4 Pro Gen-3 固件（原作者 Qiye-Theideamaker & loannes）。修改自动写入板载 Flash，Reset 按钮可恢复原厂基线。")
             : tr(L"Viper V4 Pro Gen-3 Livehook detected (read-only mode).",
                  L"已检测到毒蝰 V4 Pro Gen-3 固件（当前为只读模式）。"));
-        formatArray(tel,
-            tr(L"Mode: %ls   |   Sensor PID: 0x%02X   |   SQUAL: 0x%02X\n"
-               L"Frame Sync Regs: b24:40=0x%02X   b24:41=0x%02X   b24:46=0x%02X\n"
-               L"Divider Telemetry: b0:0F=0x%02X   b0:10=0x%02X\n"
-               L"Onboard Flash (Block_A102): %ls   flags=0x%02X   fpsOverride=%u\n"
-               L"Credit: Qiye-Theideamaker/ViperV4Pro-OpenConfig (Non-Commercial)",
-               L"锁相状态：%ls   |   传感器 PID：0x%02X   |   SQUAL：0x%02X\n"
-               L"帧同步寄存器：b24:40=0x%02X   b24:41=0x%02X   b24:46=0x%02X\n"
-               L"分频遥测：b0:0F=0x%02X   b0:10=0x%02X\n"
-               L"板载持久化 (Block_A102)：%ls   flags=0x%02X   独立帧率档=%u\n"
-               L"致敬开源原作者：Qiye-Theideamaker/ViperV4Pro-OpenConfig（非商用）"),
-            modeSel == 2 ? tr(L"LOCKED 16K", L"已锁相 16K") :
-            modeSel == 1 ? tr(L"LOCKED", L"已锁相") : tr(L"FREE ASYNC", L"自由异步"),
-            (unsigned)state.fs.pSpan, (unsigned)state.fs.pNom,
-            (unsigned)state.fs.ftUs, (unsigned)state.fs.activeMode, (unsigned)state.fs.lockStreak,
-            (unsigned)state.fs.curP, (unsigned)state.fs.wantP,
-            state.fs.slotUs ? tr(L"ACTIVE", L"已启用") : tr(L"OFF", L"未启用"),
-            (unsigned)state.fs.targetMargin, (unsigned)state.fs.activeRate);
-        SetWindowTextW(ui(607), tel);
+        {
+            V4pLiveClass lc;
+            int liveHz = state.valid[0] ? state.value[0] : 8000;
+            int needMig = state.fwOK && v4pPlanFirmwareMigration(state.fw[0], state.fw[1], state.fw[2], 1, 13, 0);
+            v4pClassifyLiveRegs(state.fs.ftUs, state.fs.activeMode, state.fs.lockStreak, 0, 0, liveHz, &lc);
+            formatArray(tel,
+                tr(L"Mode: %ls (%ls)   |   Sensor PID: 0x%02X   |   SQUAL: 0x%02X\n"
+                   L"Frame Sync Regs: b24:40=0x%02X   b24:41=0x%02X   b24:46=0x%02X\n"
+                   L"Divider Telemetry: b0:0F=0x%02X   b0:10=0x%02X\n"
+                   L"Onboard Flash (Block_A102): %ls   flags=0x%02X   fpsOverride=%u%ls\n"
+                   L"Credit: Qiye-Theideamaker/ViperV4Pro-OpenConfig (Non-Commercial)",
+                   L"锁相状态：%ls（%ls）   |   传感器 PID：0x%02X   |   SQUAL：0x%02X\n"
+                   L"帧同步寄存器：b24:40=0x%02X   b24:41=0x%02X   b24:46=0x%02X\n"
+                   L"分频遥测：b0:0F=0x%02X   b0:10=0x%02X\n"
+                   L"板载持久化 (Block_A102)：%ls   flags=0x%02X   独立帧率档=%u%ls\n"
+                   L"致敬开源原作者：Qiye-Theideamaker/ViperV4Pro-OpenConfig（非商用）"),
+                modeSel == 2 ? tr(L"LOCKED 16K", L"已锁相 16K") :
+                modeSel == 1 ? tr(L"LOCKED", L"已锁相") : tr(L"FREE ASYNC", L"自由异步"),
+                lc.healthy ? tr(L"HEALTHY", L"健康") : (lc.fsEnabled ? tr(L"RETRAIN", L"待重锁") : tr(L"ASYNC", L"异步")),
+                (unsigned)state.fs.pSpan, (unsigned)state.fs.pNom,
+                (unsigned)state.fs.ftUs, (unsigned)state.fs.activeMode, (unsigned)state.fs.lockStreak,
+                (unsigned)state.fs.curP, (unsigned)state.fs.wantP,
+                state.fs.slotUs ? tr(L"ACTIVE", L"已启用") : tr(L"OFF", L"未启用"),
+                (unsigned)state.fs.targetMargin, (unsigned)state.fs.activeRate,
+                needMig ? tr(L"  [FW Migration -> v1.13.00]", L"  [建议迁移至 v1.13.00]") : L"");
+            SetWindowTextW(ui(607), tel);
+        }
     } else if (state.fs.supported) {
         if (state.fs.flags & FS_FLAG_ENABLE)
             modeSel = (state.fs.flags & FS_FLAG_ALLOW_8K) ? 2 : 1;
@@ -865,7 +881,8 @@ static void renderFrameSync(void) {
     { int pEn = canWrite && state.spiGen3 && state.hook == 1; int pid;
       for (pid = 611; pid <= 614; pid++) if (ui(pid)) EnableWindow(ui(pid), pEn); }
     if (ui(202)) {
-        int fsActive = state.spiGen3 ? 0 : frameSyncLocksFps(&state.fs);
+        /* Gen-3 V4Pro allows independent 5-tier sensor refresh alongside Frame Sync */
+        int fsActive = state.spiGen3 ? state.fs.uncertain : frameSyncLocksFps(&state.fs);
         EnableWindow(ui(202), editable && state.hook == 1 && state.valid[2] && !fsActive);
     }
 }

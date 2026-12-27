@@ -141,9 +141,10 @@ int commandStatus(int cls, int cmd, B *a, int n, B out[80], int *outStatus) {
         out[0] = 0xAA;
         goto done;
     }
-    if (cls == 11 && cmd == 0x86 && n == 6 && a[0] == 3) {
+    if (cls == 11 && cmd == 0x86 && (n == 6 || n == 8) && a[0] == 3) {
         if (mockNoHook) { st = 5; goto done; }
         ++writes;
+        if (n == 8 && (a[6] || a[7]) && a[1] == 0xFF) { st = 5; goto done; }
         if (a[1] == 0xFF) {
             mockV4pPersistActive = 0;
             mockV4pFlags = mockV4pDz = mockV4pLandA = mockV4pLandB = mockV4pFps = 0;
@@ -856,9 +857,18 @@ int main(void) {
         CHECK(writeSetting(13, 0) && readSetting(13, &v) && v == 0 && (reg[0][0x40] & 0x80) == 0 && !(mockV4pFlags & 0x01));
         CHECK(writeSetting(15, 0) && readSetting(15, &v) && v == 0 && (reg[6][0x6B] & 0x3F) == 0x00 && mockV4pDz == 0x00);
         CHECK(!writeSetting(2, 1) && !writeSetting(2, 2));
-        CHECK(writeSetting(2, 4) && readSetting(2, &v) && v == 4 && mockV4pFps == 4 && (mockV4pFlags & 0x08) && !(mockV4pFlags & 0x10));
+        /* v1.13.02 contract: 8K+16K writes fpsOverride=0, oc16k=1 (0x08), and reads back as preset 4 */
+        CHECK(writeSetting(2, 4) && readSetting(2, &v) && v == 4 && mockV4pFps == 0 && (mockV4pFlags & 0x08) && !(mockV4pFlags & 0x10));
+        /* 4K+16K writes fpsOverride=4, oc16k=1 */
+        rates[0] = 2; rates[1] = 2;
+        CHECK(writeSetting(2, 4) && readSetting(2, &v) && v == 4 && mockV4pFps == 4 && (mockV4pFlags & 0x08));
+        /* 4K+4K native follow polling writes fpsOverride=0, oc16k=0 */
+        CHECK(writeSetting(2, 2) && readSetting(2, &v) && v == 0 && mockV4pFps == 0 && !(mockV4pFlags & 0x08));
+        /* Restore 8K + 16K, then Free Async must preserve oc16k -> flags=0x18 (16K Async) */
+        rates[0] = 1; rates[1] = 1;
+        CHECK(writeSetting(2, 4) && mockV4pFps == 0 && (mockV4pFlags & 0x08));
         CHECK(readFrameSync(&v4fs) && v4fs.supported && (v4fs.flags & FS_FLAG_ENABLE) && v4fs.pSpan == 0x5A);
-        CHECK(writeFrameSyncConfig(0, 18, 6, 0) && reg[24][0x40] == 0x00 && reg[24][0x46] == 0x00 && reg[6][0x53] == 0x01 && (mockV4pFlags & 0x10));
+        CHECK(writeFrameSyncConfig(0, 18, 6, 0) && reg[24][0x40] == 0x00 && reg[24][0x46] == 0x00 && reg[6][0x53] == 0x01 && (mockV4pFlags & 0x18) == 0x18);
         CHECK(readFrameSync(&v4fs) && v4fs.supported && !(v4fs.flags & FS_FLAG_ENABLE));
         reg[24][0x40] = 0x41; reg[24][0x46] = 0x80;
         CHECK(writeFrameSyncConfig(2, 18, 6, 0) && reg[24][0x41] == 0x10 && (mockV4pFlags & 0x08) && !(mockV4pFlags & 0x10));
@@ -1041,5 +1051,41 @@ int main(void) {
     /* L3 unknown-PID safety cap regression */
     CHECK(lookupRazerDevice(0xFFFF)->maxDpi == 16000);
     printf("PASS %d offline checks; transport is a mock, no HID.\n", sent);
+        /* R3_V4P_V11302: 5-tier matrix, ClassifyLiveRegs, PlanFirmwareMigration, CheckLockHealthy */
+    {
+        unsigned char ovr = 9, oc16 = 9, fsOff = 9;
+        V4pLiveClass lc;
+        CHECK(v4pResolveSensorWriteParams(8000, 16000, 0, &ovr, &oc16, &fsOff) && ovr == 0 && oc16 == 1 && fsOff == 0);
+        CHECK(v4pResolveSensorWriteParams(8000, 16000, 1, &ovr, &oc16, &fsOff) && ovr == 0 && oc16 == 1 && fsOff == 1);
+        CHECK(v4pResolveSensorWriteParams(4000, 16000, 0, &ovr, &oc16, &fsOff) && ovr == 4 && oc16 == 1 && fsOff == 0);
+        CHECK(v4pResolveSensorWriteParams(2000, 16000, 0, &ovr, &oc16, &fsOff) && ovr == 4 && oc16 == 1 && fsOff == 0);
+        CHECK(v4pResolveSensorWriteParams(1000, 16000, 0, &ovr, &oc16, &fsOff) && ovr == 4 && oc16 == 1 && fsOff == 0);
+        /* R5 regression: native follow-polling MUST return ovr=0, oc16=0 */
+        CHECK(v4pResolveSensorWriteParams(8000, 8000, 0, &ovr, &oc16, &fsOff) && ovr == 0 && oc16 == 0 && fsOff == 0);
+        CHECK(v4pResolveSensorWriteParams(4000, 4000, 0, &ovr, &oc16, &fsOff) && ovr == 0 && oc16 == 0 && fsOff == 0);
+        CHECK(v4pResolveSensorWriteParams(2000, 2000, 0, &ovr, &oc16, &fsOff) && ovr == 0 && oc16 == 0 && fsOff == 0);
+        CHECK(v4pResolveSensorWriteParams(1000, 1000, 0, &ovr, &oc16, &fsOff) && ovr == 0 && oc16 == 0 && fsOff == 0);
+        /* Wireless step-up overrides: 4K->8K (ovr=3), 2K->4K (ovr=2), 1K->4K (ovr=2), 1K->8K (ovr=3) */
+        CHECK(v4pResolveSensorWriteParams(4000, 8000, 0, &ovr, &oc16, &fsOff) && ovr == 3 && oc16 == 0);
+        CHECK(v4pResolveSensorWriteParams(2000, 4000, 0, &ovr, &oc16, &fsOff) && ovr == 2 && oc16 == 0);
+        CHECK(v4pResolveSensorWriteParams(1000, 4000, 0, &ovr, &oc16, &fsOff) && ovr == 2 && oc16 == 0);
+        CHECK(v4pResolveSensorWriteParams(1000, 8000, 0, &ovr, &oc16, &fsOff) && ovr == 3 && oc16 == 0);
+        /* Wired Mode A matrix: rejects <8K, 8K native->ovr=0, 1K/4K+16K->ovr=4 oc16=1, 8K+16K->ovr=0 oc16=1 */
+        CHECK(!v4pIsSensorRefreshAllowedEx(1000, 4000, 0, 1));
+        CHECK(!v4pIsSensorRefreshAllowedEx(4000, 4000, 0, 1));
+        CHECK(v4pResolveSensorWriteParamsEx(1000, 8000, 0, 1, &ovr, &oc16, &fsOff) && ovr == 0 && oc16 == 0);
+        CHECK(v4pResolveSensorWriteParamsEx(4000, 8000, 0, 1, &ovr, &oc16, &fsOff) && ovr == 0 && oc16 == 0);
+        CHECK(v4pResolveSensorWriteParamsEx(8000, 8000, 0, 1, &ovr, &oc16, &fsOff) && ovr == 0 && oc16 == 0);
+        CHECK(v4pResolveSensorWriteParamsEx(1000, 16000, 0, 1, &ovr, &oc16, &fsOff) && ovr == 4 && oc16 == 1);
+        CHECK(v4pResolveSensorWriteParamsEx(8000, 16000, 0, 1, &ovr, &oc16, &fsOff) && ovr == 0 && oc16 == 1);
+        CHECK(!v4pIsSensorRefreshAllowed(1000, 2000, 0));
+        CHECK(!v4pIsSensorRefreshAllowed(4000, 2000, 0));
+        CHECK(v4pIsSensorRefreshAllowed(2000, 2000, 0));
+        CHECK(v4pClassifyLiveRegs(0x41, 0x10, 0x80, 0x00, 0x00, 8000, &lc) && lc.locked && lc.fsEnabled && lc.allow8k && lc.healthy);
+        CHECK(v4pClassifyLiveRegs(0x41, 0x10, 0x00, 0x00, 0x00, 8000, &lc) && lc.locked && !lc.healthy);
+        CHECK(v4pClassifyLiveRegs(0x41, 0x08, 0x00, 0x00, 0x00, 4000, &lc) && lc.locked && lc.healthy);
+        CHECK(v4pPlanFirmwareMigration(1, 9, 0, 1, 13, 0) == 1);
+        CHECK(v4pPlanFirmwareMigration(1, 13, 0, 1, 13, 2) == 0);
+    }
     return 0;
 }

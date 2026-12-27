@@ -107,4 +107,24 @@ typedef struct {
 
 int readAuthFingerprint(AuthFingerprintInfo *info);
 
+typedef struct {
+    int locked;
+    int fsEnabled;
+    int allow8k;
+    int healthy;
+    unsigned char modeId;
+} V4pLiveClass;
+
+int v4pIsSensorRefreshAllowedEx(int pollingHz, int sensorHz, int asyncMode, int isWired);
+int v4pIsSensorRefreshAllowed(int pollingHz, int sensorHz, int asyncMode);
+int v4pResolveSensorWriteParamsEx(int pollingHz, int sensorHz, int asyncMode, int isWired,
+                                  unsigned char *fpsOverrideOut, unsigned char *oc16kOut, unsigned char *fsOffOut);
+int v4pResolveSensorWriteParams(int pollingHz, int sensorHz, int asyncMode,
+                                unsigned char *fpsOverrideOut, unsigned char *oc16kOut, unsigned char *fsOffOut);
+int v4pClassifyLiveRegs(unsigned char b40, unsigned char b41, unsigned char b46,
+                        unsigned char r056, unsigned char r544, int livePollingHz, V4pLiveClass *out);
+int v4pPlanFirmwareMigration(int fromMajor, int fromMinor, int fromPatch,
+                             int toMajor, int toMinor, int toPatch);
+int v4pCheckLockHealthy(int livePollingHz);
+
 #endif

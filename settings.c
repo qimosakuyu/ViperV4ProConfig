@@ -575,7 +575,7 @@ static int v4pWritePersist(Byte flags, Byte dz, Byte landA, Byte landB, Byte fps
     int act = 0;
     Byte rf = 0, rdz = 0, rla = 0, rlb = 0, rfps = 0;
     if (!deviceAllowsSpiGen3()) return 0;
-    if (flags & 0x10) flags &= (Byte)~0x08; /* frameSyncOff & oc16k are mutually exclusive */
+    /* v1.13.00/v1.13.02: frameSyncOff (0x10) and oc16k (0x08) may coexist (flags=0x18 = 16K async). */
     if (fpsOvr > 4) fpsOvr = 0;
     dz &= 0x3F;
     a[0] = 3; a[1] = flags; a[2] = dz; a[3] = landA; a[4] = landB; a[5] = fpsOvr;
@@ -587,10 +587,11 @@ static int v4pWritePersist(Byte flags, Byte dz, Byte landA, Byte landB, Byte fps
 
 static int v4pClearPersist(void)
 {
-    Byte a[6] = {3, 0xFF, 0, 0, 0, 0}, out[80];
+    /* v1.13.00: persistent slot is 8 bytes; send the full clear frame. */
+    Byte a[8] = {3, 0xFF, 0, 0, 0, 0, 0, 0}, out[80];
     int act = 1;
     if (!deviceAllowsSpiGen3()) return 0;
-    if (!commandStatus(11, 0x86, a, 6, out, NULL) || out[0] != 0xaa) return 0;
+    if (!commandStatus(11, 0x86, a, 8, out, NULL) || out[0] != 0xaa) return 0;
     v4pSleepMs(60);
     return v4pReadPersist(&act, NULL, NULL, NULL, NULL, NULL) && !act;
 }
@@ -641,7 +642,8 @@ static int v4pEnsureLock(int targetHz)
     if (targetHz <= 0) targetHz = 8000;
     if (!v4pSpiRead(24, 0x40, &b40) || !v4pSpiRead(24, 0x46, &b46)) return 0;
     if ((targetHz >= 8000) ? (b40 == 0x41 && b46 == 0x80) : (b40 == 0x41)) return 1;
-    tmpHz = (targetHz == 8000) ? 4000 : ((targetHz == 4000) ? 2000 : 4000);
+    /* Step down one divisor at a time; 1000 Hz uses the 2000 Hz bump channel (selector 1->0 recovery). */
+    tmpHz = (targetHz >= 8000) ? 4000 : ((targetHz == 4000) ? 2000 : ((targetHz == 2000) ? 1000 : 2000));
     for (attempt = 0; attempt < 2; ++attempt) {
         writePollingChecked(tmpHz, NULL);
         v4pSleepMs(180);
@@ -660,7 +662,7 @@ static int v4pReadSetting(int key, int *v)
     Byte pf = 0, pdz = 0, pla = 0, plb = 0, pfps = 0;
     if (key == 2) {
         if (!v4pReadPersist(&pAct, &pf, &pdz, &pla, &plb, &pfps)) return 0;
-        *v = pAct ? (int)pfps : 0;
+        *v = (pAct && (pf & 0x08)) ? 4 : (pAct ? (int)pfps : 0);
         return 1;
     }
     if (key == 3 || key == 16) return 0; /* No PAW3950 13:48 Motion Sync or 13:4F High-DPI on Gen-3 */
@@ -703,23 +705,24 @@ static int v4pWriteSetting(int key, int v)
 {
     presetRollbackFailed = 0;
     if (key == 2) {
-        int curHz, targetFps, tmpHz, ok, hadPrev = 0, prevAct = 0;
+        int curHz, targetFps, tmpHz, ok, hadPrev = 0, prevAct = 0, isWired, curAsync;
         Byte pf = 0, pdz = 0, pla = 0, plb = 0, pfps = 0;
+        unsigned char ovr = 0, oc16 = 0, fsOff = 0;
         PollingState ps;
         if (v < 0 || v >= V4P_FPS_PRESET_COUNT) return 0;
         if (!readPollingState(&ps) || ps.rate <= 0) return 0;
         curHz = ps.rate;
         targetFps = v4pFpsModeToHz(v);
-        /* Hard guard: sensor FPS cannot be lower than current USB polling rate */
-        if (targetFps > 0 && targetFps < curHz) return 0;
+        isWired = (connectedPid() == 0x00E5);
         {
             int pSt = -1;
             hadPrev = v4pReadPersistStatus(&prevAct, &pf, &pdz, &pla, &plb, &pfps, &pSt);
             if (!hadPrev) return 0; /* Gen-3 FPS decoupling requires Block_A102 Flash */
         }
-        ok = v4pSyncPersistFromLive(1, v == 4 ? 1 : 0,
-                                    v == 4 ? 1 : 0, 0,
-                                    1, v);
+        curAsync = (prevAct && (pf & 0x10)) ? 1 : 0;
+        if (!v4pResolveSensorWriteParamsEx(curHz, targetFps, curAsync, isWired, &ovr, &oc16, &fsOff)) return 0;
+        /* Preserve existing frameSyncOff (0x10) so 16K Async (flags=0x18) coexists cleanly. */
+        ok = v4pSyncPersistFromLive(1, (int)oc16, 0, 0, 1, (int)ovr);
         if (!ok) return 0;
         tmpHz = (curHz == 8000) ? 4000 : ((curHz == 4000) ? 2000 : ((curHz == 2000) ? 1000 : 2000));
         if (!writePollingChecked(tmpHz, &ps)) {
@@ -821,10 +824,16 @@ static int v4pReadFrameSync(FrameSyncInfo *info)
     v4pSpiRead(0, 0x0F, &d0f);
     v4pSpiRead(0, 0x10, &d10);
     if (!v4pReadPersistStatus(&pAct, &pf, &pdz, &pla, &plb, &pfps, &pSt) && pSt != 5) return 0;
-    info->supported = 1;
-    if (!(b40 == 0x00 && b46 == 0x00)) info->flags |= FS_FLAG_ENABLE;
-    if (b40 == 0x41) info->flags |= FS_FLAG_LOCKED | FS_FLAG_HW_ARMED;
-    if ((info->flags & FS_FLAG_ENABLE) && b41 == 0x10) info->flags |= FS_FLAG_ALLOW_8K;
+    {
+        PollingState ps;
+        V4pLiveClass cls;
+        int liveHz = (readPollingState(&ps) && ps.rate > 0) ? ps.rate : 8000;
+        v4pClassifyLiveRegs((unsigned char)b40, (unsigned char)b41, (unsigned char)b46, 0, 0, liveHz, &cls);
+        info->supported = 1;
+        if (cls.fsEnabled) info->flags |= FS_FLAG_ENABLE;
+        if (cls.locked) info->flags |= FS_FLAG_LOCKED | FS_FLAG_HW_ARMED;
+        if (cls.allow8k) info->flags |= FS_FLAG_ALLOW_8K;
+    }
     info->activeMode   = (unsigned char)b41;
     info->curP         = (unsigned char)d0f;
     info->wantP        = (unsigned char)d10;
@@ -850,10 +859,10 @@ static int v4pWriteFrameSyncConfig(int mode)
     hadPrev = v4pReadPersistStatus(&prevAct, &pf, &pdz, &pla, &plb, &pfps, &pSt);
     if (!hadPrev && pSt != 5) return 0;
     if (mode == 0) {
-        /* Turn OFF Frame Sync -> Free Async mode (8K polling only; avoid clobbering 1K/2K/4K b24:41) */
+        /* Turn OFF Frame Sync -> Free Async mode (preserve existing oc16k so flags=0x18 16K Async works) */
         int b7Unlocked = 0;
         if (curHz != 8000) return 0;
-        if (!v4pSyncPersistFromLive(1, 0, 1, 1, 0, 0)) return 0;
+        if (!v4pSyncPersistFromLive(0, 0, 1, 1, 0, 0)) return 0;
         ok = 0;
         if (v4pSpiWriteVerified(24, 0x40, 0x00) &&
             v4pSpiWriteVerified(24, 0x41, 0x11) &&
@@ -870,9 +879,9 @@ static int v4pWriteFrameSyncConfig(int mode)
     } else {
         int oc16k = (mode == 2);
         effectiveHz = oc16k ? 8000 : curHz;
-        /* Anti-bounce: clear frameSyncOff in Flash FIRST, then soft-retrain 40-pulse lock */
+        /* Anti-bounce: clear frameSyncOff in Flash FIRST, then verify/retrain 40-pulse lock */
         if (!v4pSyncPersistFromLive(1, oc16k, 1, 0, 0, 0)) return 0;
-        if (!v4pEnsureLock(effectiveHz)) {
+        if (!v4pCheckLockHealthy(effectiveHz) && !v4pEnsureLock(effectiveHz)) {
             if (!v4pRestorePersist(hadPrev, prevAct, pf, pdz, pla, plb, pfps)) presetRollbackFailed = 1;
             if (effectiveHz != curHz) (void)writePollingChecked(curHz, NULL);
             return 0;
@@ -1126,8 +1135,9 @@ static void restorePolling(const PollingState *prior, int target, int secondSent
         int want = prior->stored ? prior->stored : prior->rate;
         int wantCode = encodePollingV2Code(want);
         if (!wantCode) return;
-        if ((readPollingV2Fixed(0, prior->len, &live, NULL) && live != want) ||
-            (secondAck || (readStoredOn(prior->rx, &stored, NULL) && stored == target && stored != want)))
+        if (prior->stored &&
+            ((readPollingV2Fixed(0, prior->len, &live, NULL) && live != want) ||
+             (secondAck || (readStoredOn(prior->rx, &stored, NULL) && stored == target && stored != want))))
             (void)setRateCode(0, 1, wantCode);
         if (readPollingV2Fixed(0, prior->len, &live, NULL) && live != want) {
             (void)setRateCode(0, 0, wantCode);
@@ -1856,4 +1866,108 @@ int readAuthFingerprint(AuthFingerprintInfo *info)
     memcpy(info->author, out + 5, 10);
     info->author[10] = 0;
     return 1;
+}
+
+static int v4pDefaultScanHzForPolling(int pollingHz, int isWired)
+{
+    if (isWired) return 8000;
+    if (pollingHz <= 1000) return 1000;
+    if (pollingHz == 2000) return 2000;
+    if (pollingHz == 4000) return 4000;
+    return 8000;
+}
+
+int v4pIsSensorRefreshAllowedEx(int pollingHz, int sensorHz, int asyncMode, int isWired)
+{
+    if (pollingHz != 125 && pollingHz != 250 && pollingHz != 500 &&
+        pollingHz != 1000 && pollingHz != 2000 && pollingHz != 4000 && pollingHz != 8000)
+        return 0;
+    if (sensorHz == 0) return 1;
+    if (sensorHz != 1000 && sensorHz != 2000 && sensorHz != 4000 && sensorHz != 8000 && sensorHz != 16000)
+        return 0;
+    if (sensorHz < pollingHz) return 0;
+    if (isWired && sensorHz < 8000) return 0;
+    if (!isWired && !asyncMode && pollingHz == 1000 && sensorHz == 2000) return 0;
+    return 1;
+}
+
+int v4pIsSensorRefreshAllowed(int pollingHz, int sensorHz, int asyncMode)
+{
+    return v4pIsSensorRefreshAllowedEx(pollingHz, sensorHz, asyncMode, 0);
+}
+
+int v4pResolveSensorWriteParamsEx(int pollingHz, int sensorHz, int asyncMode, int isWired,
+                                  unsigned char *fpsOverrideOut, unsigned char *oc16kOut, unsigned char *fsOffOut)
+{
+    unsigned char ovr = 0, oc16 = 0, fsOff = asyncMode ? 1 : 0;
+    int nativeHz;
+    if (!v4pIsSensorRefreshAllowedEx(pollingHz, sensorHz, asyncMode, isWired)) return 0;
+    nativeHz = v4pDefaultScanHzForPolling(pollingHz, isWired);
+    if (sensorHz == 16000) {
+        oc16 = 1;
+        ovr = (pollingHz < 8000) ? 4 : 0;
+    } else if (sensorHz == 0 || sensorHz == nativeHz || sensorHz <= pollingHz) {
+        ovr = 0;
+        oc16 = 0;
+    } else if (sensorHz == 8000) {
+        ovr = 3;
+    } else if (sensorHz == 4000) {
+        ovr = 2;
+    } else if (sensorHz == 2000) {
+        ovr = 1;
+    }
+    if (fpsOverrideOut) *fpsOverrideOut = ovr;
+    if (oc16kOut) *oc16kOut = oc16;
+    if (fsOffOut) *fsOffOut = fsOff;
+    return 1;
+}
+
+int v4pResolveSensorWriteParams(int pollingHz, int sensorHz, int asyncMode,
+                                unsigned char *fpsOverrideOut, unsigned char *oc16kOut, unsigned char *fsOffOut)
+{
+    return v4pResolveSensorWriteParamsEx(pollingHz, sensorHz, asyncMode, 0, fpsOverrideOut, oc16kOut, fsOffOut);
+}
+
+int v4pClassifyLiveRegs(unsigned char b40, unsigned char b41, unsigned char b46,
+                        unsigned char r056, unsigned char r544, int livePollingHz, V4pLiveClass *out)
+{
+    V4pLiveClass c;
+    (void)r056;
+    (void)r544;
+    memset(&c, 0, sizeof(c));
+    c.modeId = b41;
+    c.fsEnabled = !(b40 == 0x00 && b46 == 0x00);
+    c.locked = (b40 == 0x41);
+    c.allow8k = (c.fsEnabled && b41 == 0x10);
+    if (livePollingHz >= 8000)
+        c.healthy = (b40 == 0x41 && b46 == 0x80);
+    else if (livePollingHz > 0)
+        c.healthy = (b40 == 0x41);
+    else
+        c.healthy = 0;
+    if (out) *out = c;
+    return 1;
+}
+
+int v4pPlanFirmwareMigration(int fromMajor, int fromMinor, int fromPatch,
+                             int toMajor, int toMinor, int toPatch)
+{
+    int fromV = fromMajor * 10000 + fromMinor * 100 + fromPatch;
+    int toV   = toMajor * 10000 + toMinor * 100 + toPatch;
+    if (fromV <= 0 || toV <= 0) return 0;
+    if (fromV == toV) return 0;
+    if ((fromV < 11300 && toV >= 11300) || (fromV >= 11300 && toV < 11300)) return 1;
+    if (fromMajor != toMajor || fromMinor != toMinor) return 1;
+    return 0;
+}
+
+int v4pCheckLockHealthy(int livePollingHz)
+{
+    int b40 = 0, b41 = 0, b46 = 0;
+    V4pLiveClass cls;
+    if (!deviceAllowsSpiGen3()) return 0;
+    if (!v4pSpiRead(24, 0x40, &b40) || !v4pSpiRead(24, 0x41, &b41) || !v4pSpiRead(24, 0x46, &b46))
+        return 0;
+    v4pClassifyLiveRegs((unsigned char)b40, (unsigned char)b41, (unsigned char)b46, 0, 0, livePollingHz, &cls);
+    return cls.healthy;
 }

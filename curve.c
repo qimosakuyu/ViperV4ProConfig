@@ -200,6 +200,7 @@ static LRESULT CALLBACK curveCanvasProc(HWND w, UINT msg, WPARAM wp, LPARAM lp) 
         RECT cl, pr;
         int m = currentCurveMode(), th = (m >= 0 && m <= 3 && state.threshOK[m]) ? pendingThresh[m] : 0;
         int i, curveReady = (!online) || (state.hasDynSens && (m != 3 || state.customCurveOK));
+        int savedDc = SaveDC(dc);
         HBRUSH bg = CreateSolidBrush(online ? RGB(252, 253, 255) : RGB(240, 240, 240));
         HPEN gridPen = CreatePen(PS_SOLID, 1, RGB(224, 229, 236));
         HPEN basePen = CreatePen(PS_DOT, 1, RGB(150, 160, 175));
@@ -261,9 +262,9 @@ static LRESULT CALLBACK curveCanvasProc(HWND w, UINT msg, WPARAM wp, LPARAM lp) 
                     SelectObject(dc, oldB);
                 }
                 SelectObject(dc, linePen);
-                DeleteObject(nodePen);
-                DeleteObject(nodeBr);
-                DeleteObject(actBr);
+                if (nodePen) DeleteObject(nodePen);
+                if (nodeBr) DeleteObject(nodeBr);
+                if (actBr) DeleteObject(actBr);
             }
         }
         {
@@ -287,11 +288,12 @@ static LRESULT CALLBACK curveCanvasProc(HWND w, UINT msg, WPARAM wp, LPARAM lp) 
         }
         SelectObject(dc, oldPen);
         SelectObject(dc, oldFont);
-        DeleteObject(bg);
-        DeleteObject(gridPen);
-        DeleteObject(basePen);
-        DeleteObject(thPen);
-        DeleteObject(linePen);
+        if (savedDc) RestoreDC(dc, savedDc);
+        if (bg) DeleteObject(bg);
+        if (gridPen) DeleteObject(gridPen);
+        if (basePen) DeleteObject(basePen);
+        if (thPen) DeleteObject(thPen);
+        if (linePen) DeleteObject(linePen);
         EndPaint(w, &ps);
         return 0;
     }
