@@ -1,3 +1,4 @@
+# Viper V4 Pro integration: upstream co-authors Qiye-Theideamaker & loannes | https://github.com/Qiye-Theideamaker/ViperV4Pro-OpenConfig | Non-commercial; see LICENSE.
 """Generate and compile native Windows L3 driver regression harness (probe_l3_reg.exe)."""
 import shutil, subprocess, sys
 from pathlib import Path

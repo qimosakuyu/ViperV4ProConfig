@@ -1,3 +1,4 @@
+/* Viper V4 Pro integration: upstream co-authors Qiye-Theideamaker & loannes | https://github.com/Qiye-Theideamaker/ViperV4Pro-OpenConfig | Non-commercial; see LICENSE. */
 /* Offline only: exercise production settings + packet framing against synthetic
    HID profiles. Limits/default TX are a frozen snapshot, not hardware evidence.
    DUAL intentionally acknowledges both protocols but only legacy changes cadence.

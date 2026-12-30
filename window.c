@@ -4,7 +4,13 @@
  * Licensed under the Non-Commercial, No-Repost, Attribution-Required License (see LICENSE). */
 #include <stddef.h>
 #include <tlhelp32.h>
+#define V3_ONLY 0
+#define SUITE_PRODUCT 3
+#include "edition.h"
+#define SUITE_EXT L"rzp"
+#include "review.h"
 #include "profile.c"
+#include "history.h"
 
 typedef struct {
     DWORD dbch_size;
@@ -313,6 +319,7 @@ static void fakeDevice(int forSelftest) {
         state.fs.pSpan = 0x5A; state.fs.pNom = 0x48;
         state.fs.ftUs = 0x41; state.fs.activeMode = 0x10; state.fs.lockStreak = 0x01;
         state.fs.curP = 0x00; state.fs.wantP = 0x00;
+        state.fs.v4PersistRead = state.fs.v4QualityRead = state.fs.v4DividersRead = 1;
         state.fs.slotUs = 1; state.fs.targetMargin = 0x0F; state.fs.activeRate = 4;
         state.auth.verified = 1; state.auth.protoVer = 1; state.auth.modelId = 0x34;
         return;
@@ -694,24 +701,7 @@ static int verifyFinalApplySnapshot(Job *doneJob) {
         return 0;
     }
     if (doneJob->stagesChanged && doneJob->stagesSucceeded) {
-        int ok = state.stagesOK;
-        if (ok) {
-            if (!doneJob->before.hasDpiStages) {
-                ok = (state.table[2] == 1 && memcmp(state.table + 3, doneJob->desiredTable + 3, 5) == 0);
-            } else if (doneJob->activeOnly) {
-                ok = (state.activeStageOK && state.activeStage == doneJob->desiredTable[1]);
-            } else {
-                int si;
-                ok = (state.table[2] == doneJob->desiredTable[2] &&
-                      currentActiveStage(&state) == doneJob->desiredTable[1]);
-                for (si = 0; ok && si < doneJob->desiredTable[2]; si++) {
-                    int o = 3 + 7 * si;
-                    if (memcmp(state.table + o, doneJob->desiredTable + o, 5) != 0) ok = 0;
-                    if (memcmp(state.table + o + 5, doneJob->desiredTable + o + 5, 2) != 0 &&
-                        (state.table[o + 5] != 0 || state.table[o + 6] != 0)) ok = 0;
-                }
-            }
-        }
+        int ok = stageConfirmed(&state, doneJob);
         if (!ok) {
             doneJob->stagesSucceeded = 0;
             if (doneJob->applied > 0) doneJob->applied--;
@@ -844,6 +834,9 @@ static void done(void) {
         else { renderFrameSync(); syncFpsComboAfterFs(); }
         inputsChanged();
         if (state.fs.uncertain) status(tr(L"Unconfirmed. Refresh Frame Sync before editing FPS.", L"清零结果未确认，请刷新帧同步遥测后再改帧率。"));
+        else if (job.before.spiGen3) status(!job.fsOk ? tr(L"Settings reset unconfirmed.", L"设置重置未确认。") :
+            (state.fs.v4PersistRead && !state.fs.slotUs ? tr(L"Onboard override cleared. Firmware unchanged.", L"板载覆盖已清除，未更换固件。") :
+            tr(L"Reset acknowledged; onboard state unconfirmed.", L"已收到重置响应，板载结果未确认。")));
         else status(job.fsOk ? tr(L"Frame Sync telemetry/fault reset.", L"硬件帧同步统计与故障标志已清零。") : tr(L"Frame Sync reset failed.", L"硬件帧同步清零失败。"));
     } else if (action == FS_REFRESH) {
         int fsChoice = choice(601);
@@ -944,28 +937,14 @@ static void clicks(int reset) {
     SetWindowTextW(ui(501), s);
 }
 
-static void handleControl(int id, int event) {
-    int key, row;
-    if (rendering || busy) return;
-    if (id == 106 && event == BN_CLICKED) {
-        if (!offline && online && !findKnownRazerDevice(state.pid)) {
-            status(tr(L"Unknown PID: read-only mode (writes disabled).", L"未知型号 PID：默认仅只读模式，禁止写入。"));
-            return;
-        }
-        if (!collect()) { status(tr(L"Check the highlighted values first.", L"输入值超出范围，请先修正。")); return; }
-        if (!confirmSynapseWriteSafe()) return;
-        clearPresetRollbackFailed();
-        clearLodRollbackFailed();
-        clearCurveRestoreFailed();
-        begin(APPLY_CONFIG); return;
-    }
-    if (id == 103 && event == BN_CLICKED) {
+static void rebuildDraft(int toggle) {
         int fsChoice = choice(601);
         wchar_t fsMarginText[32], fsSpanText[32];
         GetWindowTextW(ui(602), fsMarginText, 32);
         GetWindowTextW(ui(603), fsSpanText, 32);
         int i, pos[13], savedTarget = mapTarget, donor = mapDonor, layer = choice(510), active = pendingActive;
-        wchar_t edits[13][32];
+        wchar_t edits[13][32], rawThreshold[32];
+        GetWindowTextW(ui(218), rawThreshold, 32);
         int editIDs[] = {207, 208, 209, 420, 421, 422, 423, 424, 430, 431, 432, 433, 434};
         int keepLift = 0, keepLand = 0, hasKeepPair = (lodComboValue(210, &keepLift) && lodComboValue(211, &keepLand));
         int count = pendingCount;
@@ -977,7 +956,8 @@ static void handleControl(int id, int event) {
         memcpy(keepC, pendingCurve, sizeof keepC);
         for (i = 0; i < 13; i++) pos[i] = choice(comboIDs[i]);
         for (i = 0; i < 13; i++) GetWindowTextW(ui(editIDs[i]), edits[i], 32);
-        zh = !zh; rebuild(); rendering = 1;
+        if (toggle) zh = !zh;
+        rebuild(); rendering = 1;
         if (isDeviceEditable() && state.fs.supported) {
             choose(601, fsChoice);
             SetWindowTextW(ui(602), fsMarginText);
@@ -1001,13 +981,43 @@ static void handleControl(int id, int event) {
         EnableWindow(ui(210), isDeviceEditable() && state.valid[1] && state.hasAsymLod && lodChoiceValue() == 3);
         EnableWindow(ui(211), isDeviceEditable() && state.valid[1] && state.hasAsymLod && lodChoiceValue() == 3);
         choose(510, layer); maps(); SendMessageW(ui(511), LB_SETCURSEL, savedTarget, 0); choose(513, donor);
-        rendering = 0; syncCurveControlsForMode(); inputsChanged();
-        SetWindowTextW(root, offline ? tr(L"ViperV4ProConfig — Offline Preview", L"ViperV4ProConfig — 离线预览") : L"ViperV4ProConfig v1.1.2-rc1");
+        rendering = 0; syncCurveControlsForMode();
+        rendering = 1; SetWindowTextW(ui(218), rawThreshold); rendering = 0;
+        inputsChanged();
+        SetWindowTextW(root, suiteTitle());
         if (offline) status(tr(L"Offline preview", L"离线预览")); else setConnectionStatus(lastWirelessNoReply);
         return;
     }
+
+static void prepareManualRefreshState(void) {
+    if (offline || online) {
+        ratePersistPending = 0;
+        ratePersistTarget = 0;
+    }
+}
+
+static void handleControl(int id, int event) {
+    int key, row;
+    if (rendering || busy) return;
+    if (id == 106 && event == BN_CLICKED) {
+        if (!offline && online && !findKnownRazerDevice(state.pid)) {
+            status(tr(L"Unknown PID: read-only mode (writes disabled).", L"未知型号 PID：默认仅只读模式，禁止写入。"));
+            return;
+        }
+        if (!collect()) { status(tr(L"Check the highlighted values first.", L"输入值超出范围，请先修正。")); return; }
+        if (!confirmSynapseWriteSafe()) return;
+        clearPresetRollbackFailed();
+        clearLodRollbackFailed();
+        clearCurveRestoreFailed();
+        if (!offline && !busy && !saveReadProfile()) {
+            status(tr(L"No verified profile backup; apply cancelled.", L"未能备份已读取配置，已取消应用。"));
+            return;
+        }
+        begin(APPLY_CONFIG); return;
+    }
+    if (id == 103 && event == BN_CLICKED) { rebuildDraft(1); return; }
     if (id == 102 && event == BN_CLICKED) {
-        ratePersistPending = 0; ratePersistTarget = 0;
+        prepareManualRefreshState();
         if (offline) { clearChanges(); render(); return; }
         refresh(selectedPath, SCAN); return;
     }
@@ -1064,10 +1074,7 @@ static void handleControl(int id, int event) {
         if (state.valid[4]) marks[4] = 1;
         if (state.valid[2]) marks[2] = 1;
         inputsChanged();
-        status(pi == 0 ? tr(L"Preset 1 loaded: V4P Stock Soft. Click Apply & Apply Frame Sync.", L"已载入「① V4P原厂柔稳」：点下方应用并点“应用并存板载”生效。") :
-               pi == 1 ? tr(L"Preset 2 loaded: V3P Classic Crisp. Click Apply & Apply Frame Sync.", L"已载入「② V3P经典干脆」：点下方应用并点“应用并存板载”生效。") :
-               pi == 2 ? tr(L"Preset 3 loaded: 16K Crisp Lock. Click Apply & Apply Frame Sync.", L"已载入「③ 16K极脆锁相」：点下方应用并点“应用并存板载”生效。") :
-                         tr(L"Preset 4 loaded: Free Async Raw. Click Apply & Apply Frame Sync.", L"已载入「④ 自由异步裸感」：点下方应用并点“应用并存板载”生效。"));
+        status(tr(L"Preset loaded as draft. Frame Sync is separate.", L"预设已载入草稿，未写入。帧同步是独立操作。"));
         return;
     }
     if (id == 450 && event == BN_CLICKED) {
@@ -1338,14 +1345,21 @@ static LRESULT CALLBACK windowProc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
             return (LRESULT)GetSysColorBrush(COLOR_BTNFACE);
         }
         break;
-    case 0x02E0: /* WM_DPICHANGED */
-        if (lp) {
-            const RECT *rc = (const RECT *)lp;
-            SetWindowPos(w, NULL, rc->left, rc->top, rc->right - rc->left, rc->bottom - rc->top,
-                         SWP_NOZORDER | SWP_NOACTIVATE);
+    case 0x02E0: { /* WM_DPICHANGED */
+        const RECT *rc = (const RECT *)lp;
+        int dpi=LOWORD(wp);
+        if (dpi>=68 && dpi<=768) layoutOverrideDpi=dpi;
+        if (rc) SetWindowPos(w,NULL,rc->left,rc->top,rc->right-rc->left,rc->bottom-rc->top,SWP_NOZORDER|SWP_NOACTIVATE);
+        if (ui(200) && !rebuilding) {
+            RECT outer,client;
+            GetWindowRect(w,&outer); GetClientRect(w,&client);
+            SetWindowPos(w,NULL,0,0,layoutWidth()+outer.right-outer.left-client.right,
+                         layoutHeight()+outer.bottom-outer.top-client.bottom,
+                         SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE);
+            rebuildDraft(0);
         }
-        rebuild();
         return 0;
+    }
     case WM_CLOSE: if (busy || dialogOpen) { closing = 1; return 0; } DestroyWindow(w); return 0;
     case WM_DESTROY:
         KillTimer(w, 9); KillTimer(w, 10); KillTimer(w, TIMER_WATCH);
@@ -1417,6 +1431,57 @@ static int testProfileRoundtrip(void) {
     memcpy(state.customCurve, nonlinear, sizeof nonlinear);
     state.customCurveOK = 1;
     render();
+    {
+        Snapshot prior = state;
+        state.fwOK = state.stagesOK = state.activeStageOK = 1;
+        state.activeStage = state.table[1] = 1;
+        state.hasDpiStages = 1;
+        pendingCurve[13] = 1.0f;
+        if (writeProfile(path, 1) != 1) goto out;
+        {
+            int savedPid=state.pid;
+            state.pid ^= 1;
+            if (importProfileFromFile(path,&skipped,&skippedOpt)) goto out;
+            state.pid=savedPid;
+        }
+        state.activeStageOK = 0;
+        if (writeProfile(path, 1) != -2) goto out;
+        if (writeProfile(path, 2) != -2) goto out; /* cannot lose DPI when overwriting full history */
+        {
+            wchar_t partial[MAX_PATH];
+            int accepted;
+            formatArray(partial,L"%lsmouse-partial-%lu.tmp",dir,(unsigned long)GetCurrentProcessId());
+            Job check;
+            int previousPending=ratePersistPending, previousTarget=ratePersistTarget;
+            state.isWireless=state.hasPollingV2Stored=1; state.isBluetooth=0;
+            state.valid[0]=state.rateStoredOK=1;
+            state.value[0]=state.rateStored=1000;
+            state.valid[1]=state.valid[5]=1;
+            state.value[1]=3; state.valid[10]=0; state.value[5]=999;
+            if (writeProfile(partial,2)!=1) goto out;
+            state.value[1]=0; state.value[5]=0;
+            state.rateStored=4000;
+            ratePersistPending=1; ratePersistTarget=2000;
+            accepted=importProfileFromFile(partial,&skipped,&skippedOpt);
+            DeleteFileW(partial);
+            if (accepted!=1 || marks[1] || marks[5] || !ratePersistPending || ratePersistTarget!=1000 ||
+                !collectDraft(&check,1) || !check.changed[0] || check.desired[0]!=1000) goto out;
+            /* A subsequent DPI-only import must retain the stored-rate retry. */
+            f=_wfopen(partial,L"wbx");
+            if (!f) goto out;
+            fprintf(f,"ViperProfile 2\nStages 1 1\n1000 1000\n");
+            if (fclose(f)!=0) { DeleteFileW(partial); goto out; }
+            accepted=importProfileFromFile(partial,&skipped,&skippedOpt);
+            DeleteFileW(partial);
+            if (accepted!=1 || !ratePersistPending || ratePersistTarget!=1000 ||
+                !collectDraft(&check,1) || !check.changed[0] || check.desired[0]!=1000) goto out;
+            ratePersistPending=previousPending; ratePersistTarget=previousTarget;
+        }
+        state = prior;
+        if (!importProfileFromFile(path, &skipped, &skippedOpt) ||
+            memcmp(pendingCurve, nonlinear, sizeof nonlinear)) goto out;
+        render();
+    }
     if (exportProfileToFile(path) != 1) return 0;
     if (!importProfileFromFile(path, &skipped, &skippedOpt) || curveDirty ||
         memcmp(pendingCurve, nonlinear, sizeof nonlinear) != 0) goto out;
@@ -1865,6 +1930,8 @@ static int traceRequested(const char *cmd) {
     return hasFlag(cmd, "--poll-log");
 }
 
+#include "ui-regression.h"
+
 int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev, LPSTR commandLine, int show) {
     WNDCLASSW wc = {0}; MSG msg; RECT rect; HWND w;
     HANDLE instanceMutex = NULL;
@@ -1890,6 +1957,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev, LPSTR commandLine, int sh
     if (!init) return 2;
     init();
     offline = selftest || hasFlag(commandLine, "--preview");
+    noDeviceSession = offline;
     zh = !hasFlag(commandLine, "--en") && (GetUserDefaultUILanguage() & 1023) == 4;
     if (hasFlag(commandLine, "--zh")) zh = 1;
     if (!offline && traceRequested(commandLine) && !startRateTrace()) {
@@ -1916,12 +1984,27 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev, LPSTR commandLine, int sh
         DWORD style = WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
         AdjustWindowRect(&rect, style, FALSE);
         w = CreateWindowExW(WS_EX_CONTROLPARENT, wc.lpszClassName,
-            offline ? tr(L"ViperV4ProConfig — Offline Preview", L"ViperV4ProConfig — 离线预览") : L"ViperV4ProConfig v1.1.2-rc1",
+            suiteTitle(),
             style, CW_USEDEFAULT, CW_USEDEFAULT, rect.right - rect.left, rect.bottom - rect.top,
             NULL, NULL, instance, NULL);
     }
     if (!w) { if (instanceMutex) CloseHandle(instanceMutex); return 4; }
     if (selftest) {
+        if (!suiteChecks()) return 241;
+        {
+            wchar_t report[512];
+            suiteDescribe(report,512);
+            if (!wcsstr(report,SUITE_NAME) || !wcsstr(report,L"offline=1") ||
+                !wcsstr(report,SUITE_ID) || wcschr(report,L'\\')) return 243;
+        }
+        {
+            Job sample;
+            int savedMarks[KEYS], savedTh[4];
+            memcpy(savedMarks,marks,sizeof savedMarks);
+            memcpy(savedTh,pendingThresh,sizeof savedTh);
+            if(!collectDraft(&sample,1) || memcmp(savedMarks,marks,sizeof savedMarks) ||
+                memcmp(savedTh,pendingThresh,sizeof savedTh)) return 242;
+        }
         if (!testCompatibility()) return 39;
         {
             int i, j;
@@ -2686,13 +2769,29 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev, LPSTR commandLine, int sh
                 changePending = 0; dialogOpen = 0; hotplugFastPending = 0; hotplugScanActive = 0; offline = 1;
             }
         }
+        {
+            int r1 = testRound1OrdinaryRegressions(w);
+            if (r1) return r1;
+            int r2 = testRound2CloseoutRegressions();
+            if (r2) return r2;
+            if (!noDeviceSession || blockedMockJob) return 188;
+        }
         DestroyWindow(w); return 0;
     }
     ShowWindow(w, show); UpdateWindow(w);
     if (offline) status(tr(L"Offline preview • sample settings", L"离线预览 · 示例配置"));
     else refresh(NULL, SCAN);
     while (GetMessageW(&msg, NULL, 0, 0) > 0)
-        if (!IsDialogMessageW(w, &msg)) { TranslateMessage(&msg); DispatchMessageW(&msg); }
+        if (msg.message==WM_KEYDOWN && msg.wParam==VK_F1) suiteInfo();
+        else if (msg.message==WM_KEYDOWN && msg.wParam==VK_F2) suiteDiff();
+        else if (offline && msg.message==WM_KEYDOWN && msg.wParam==VK_F3) {
+            int dpi=layoutOverrideDpi==120 ? 144 : layoutOverrideDpi==144 ? 96 : 120;
+            RECT anchor;
+            GetWindowRect(w,&anchor);
+            SendMessageW(w,0x02E0,MAKEWPARAM(dpi,dpi),(LPARAM)&anchor);
+        }
+        else if (msg.message==WM_KEYDOWN && msg.wParam==0x44 && (GetKeyState(VK_CONTROL)&0x8000) && (GetKeyState(VK_SHIFT)&0x8000)) suiteDiagnostic();
+        else if (!IsDialogMessageW(w, &msg)) { TranslateMessage(&msg); DispatchMessageW(&msg); }
     if (!offline) disconnectDevice();
     if (instanceMutex) CloseHandle(instanceMutex);
     return 0;

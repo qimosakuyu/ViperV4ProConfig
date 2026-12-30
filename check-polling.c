@@ -1,3 +1,4 @@
+/* Viper V4 Pro integration: upstream co-authors Qiye-Theideamaker & loannes | https://github.com/Qiye-Theideamaker/ViperV4Pro-OpenConfig | Non-commercial; see LICENSE. */
 /* Offline integration test. Actual settings.c + transport.c; only HID Set/Get are fake.
    Keep the reported configuration and the simulated endpoint period independent. */
 #include "transport.c"

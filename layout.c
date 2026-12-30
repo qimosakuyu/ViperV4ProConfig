@@ -1,3 +1,4 @@
+/* Derived integration: Qiye-Theideamaker & loannes, https://github.com/Qiye-Theideamaker/ViperV4Pro-OpenConfig | see LICENSE */
 /* RazerConfig native controls. Included by main.c; all controls notify its HWND. */
 #include <windows.h>
 #include <wchar.h>
@@ -28,6 +29,7 @@ static int layoutCount, layoutChinese, layoutScale;
 static HWND layoutRoot;
 static HFONT layoutFont;
 
+static int layoutOverrideDpi;
 static int layoutDpi(void)
 {
     HDC dc;
@@ -36,10 +38,14 @@ static int layoutDpi(void)
     dc = GetDC(NULL);
     dpi = dc ? GetDeviceCaps(dc, LOGPIXELSY) : 96;
     if (dc) ReleaseDC(NULL, dc);
+    if (layoutOverrideDpi) dpi = layoutOverrideDpi;
     if (dpi <= 0) dpi = 96;
     /* Keep the full window (including bottom Apply/Export/Import buttons)
        inside the primary work area even on 1080p screens at 150% DPI. */
-    if (SystemParametersInfoW(SPI_GETWORKAREA, 0, &wa, 0)) {
+    MONITORINFO mi;
+    mi.cbSize = sizeof mi;
+    if (layoutRoot && GetMonitorInfoW(MonitorFromWindow(layoutRoot,MONITOR_DEFAULTTONEAREST),&mi)) wa=mi.rcWork;
+    if (wa.right>wa.left || SystemParametersInfoW(SPI_GETWORKAREA, 0, &wa, 0)) {
         int maxH = (wa.bottom - wa.top) - 48;
         int maxW = (wa.right - wa.left) - 48;
         int wantH = MulDiv(437, 13 * dpi, 8 * 96);
@@ -226,7 +232,7 @@ static void layoutMapping(void)
 
 static void layoutFrameSync(void)
 {
-    layoutControl(4, -1, L"BUTTON", layoutText(L"V4 Pro Frame Sync & 16K Lock (Onboard Flash)", L"毒蝰 V4 Pro 帧同步与 16K 锁相（板载掉电保存）"),
+    layoutControl(4, -1, L"BUTTON", layoutText(L"Frame Sync / Onboard Settings", L"帧同步与板载设置"),
         BS_GROUPBOX, 0, 25, 116, 393, 116);
     layoutLabel(4, 600, L"", 38, 130, 368, 22);
     layoutLabel(4, -1, layoutText(L"Mode", L"锁相模式"), 38, 157, 74, 12);
@@ -236,9 +242,9 @@ static void layoutFrameSync(void)
     layoutLabel(4, -1, layoutText(L"P span", L"窗口(V3P)"), 210, 181, 88, 12);
     layoutEdit(4, 603, 304, 178, 48, 0);
     layoutButton(4, 604, layoutText(L"Apply & Save Flash", L"应用并存板载"), 38, 203, 114, 19);
-    layoutButton(4, 605, layoutText(L"Reset to Stock", L"清除恢复原厂"), 162, 203, 114, 19);
+    layoutButton(4, 605, layoutText(L"Reset Settings", L"重置设置"), 162, 203, 114, 19);
     layoutButton(4, 606, layoutText(L"Refresh Status", L"刷新状态"), 286, 203, 116, 19);
-    layoutControl(4, -1, L"BUTTON", layoutText(L"One-Click Feel Presets (Click -> Apply)", L"大白话一键手感预设（点完按应用生效）"),
+    layoutControl(4, -1, L"BUTTON", layoutText(L"V4 Pro Presets (Draft Only)", L"毒蝰 V4 Pro 手感预设（仅载入草稿）"),
         BS_GROUPBOX, 0, 25, 236, 393, 48);
     layoutButton(4, 611, layoutText(L"1. V4P Stock", L"① V4P原厂柔稳"), 36, 253, 89, 22);
     layoutButton(4, 612, layoutText(L"2. V3P Crisp", L"② V3P经典干脆"), 130, 253, 89, 22);

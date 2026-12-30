@@ -1,3 +1,4 @@
+/* Viper V4 Pro integration: upstream co-authors Qiye-Theideamaker & loannes | https://github.com/Qiye-Theideamaker/ViperV4Pro-OpenConfig | Non-commercial; see LICENSE. */
 /* Compile with devices.c. Its in-memory feature-report peer never opens
    a device, loads hid.dll, or calls SetupAPI. */
 #include "transport.c"

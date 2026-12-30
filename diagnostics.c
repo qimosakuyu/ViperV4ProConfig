@@ -1,3 +1,4 @@
+/* Viper V4 Pro integration: upstream co-authors Qiye-Theideamaker & loannes | https://github.com/Qiye-Theideamaker/ViperV4Pro-OpenConfig | Non-commercial; see LICENSE. */
 /* Foreground WM_INPUT arrival timing for the selected PnP container. */
 typedef struct {DWORD cb; GUID guid;DWORD flags;ULONG_PTR reserved;} InterfaceInfo;
 typedef struct {GUID fmt;DWORD pid;} Property;

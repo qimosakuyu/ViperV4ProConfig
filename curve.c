@@ -1,3 +1,4 @@
+/* Viper V4 Pro integration: upstream co-authors Qiye-Theideamaker & loannes | https://github.com/Qiye-Theideamaker/ViperV4Pro-OpenConfig | Non-commercial; see LICENSE. */
 /* Dynamic sensitivity curve preview & 5-node interactive GDI canvas (Win32 native, zero deps). */
 
 #define CURVE_NODE_COUNT 5

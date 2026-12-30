@@ -1,3 +1,4 @@
+/* Derived integration: Qiye-Theideamaker & loannes, https://github.com/Qiye-Theideamaker/ViperV4Pro-OpenConfig | see LICENSE */
 /* Portable text profile. Only settings with a verified representation are saved. */
 static void reconcileSavedDraftAfterImport(void);
 typedef struct {
@@ -129,7 +130,10 @@ static int parseProfileFile(const wchar_t *path, int *outVer, int *outCount, int
     while (len > 0 && (line[len - 1] == '\n' || line[len - 1] == '\r')) line[--len] = 0;
     { const char *hdr = line;
       if ((unsigned char)hdr[0] == 0xEF && (unsigned char)hdr[1] == 0xBB && (unsigned char)hdr[2] == 0xBF) hdr += 3;
-      if (strcmp(hdr, "ViperProfile 1") == 0) ver = 1;
+      char expected[64];
+        _snprintf(expected,sizeof expected,"MouseHistory 1 %d %04X",SUITE_PRODUCT,(unsigned)state.pid);
+        if (state.fwOK && state.pid>0 && !strcmp(hdr,expected)) ver = 3; /* internal history, not portable v2 */
+        else if (strcmp(hdr, "ViperProfile 1") == 0) ver = 1;
       else if (strcmp(hdr, "ViperProfile 2") == 0 || strcmp(hdr, "RazerProfile 2") == 0) ver = 2;
     }
     if (!ver || fscanf(f, "Stages %d %d", &count, &active) != 2) {
@@ -219,7 +223,7 @@ static int parseProfileFile(const wchar_t *path, int *outVer, int *outCount, int
     return 1;
 }
 
-static int exportProfileToFile(const wchar_t *path) {
+static int writeProfile(const wchar_t *path, int history) {
     Job snap;
     wchar_t tmp[MAX_PATH + 48];
     char buf[8192];
@@ -234,14 +238,25 @@ static int exportProfileToFile(const wchar_t *path) {
     HANDLE h = INVALID_HANDLE_VALUE;
     DWORD written = 0;
 
-    if (!collectInto(&snap)) return -1;
+    if (history) {
+        memset(&snap,0,sizeof snap);
+        if (!state.fwOK || state.pid<=0) return -2;
+        if (history==1) {
+            if (!state.stagesOK || state.table[2]<1 || state.table[2]>5) return -2;
+            memcpy(snap.desiredTable,state.table,sizeof state.table);
+            if (state.hasDpiStages) {
+                if (!state.activeStageOK || state.activeStage<1 || state.activeStage>state.table[2]) return -2;
+                snap.desiredTable[1]=(unsigned char)state.activeStage;
+            }
+        }
+    } else if (!collectInto(&snap)) return -1;
     if (wcslen(path) >= MAX_PATH) return 0;
 
     /* Reject incomplete snapshots that could overwrite a valid existing backup:
        - Asymmetric LOD selected without valid lift/land pair
        - Stage table unavailable when overwriting an existing file */
     if (!state.stagesOK && GetFileAttributesW(path) != INVALID_FILE_ATTRIBUTES) return -2;
-    if (state.valid[1] && lodChoiceValue() == 3) {
+    if (!history && state.valid[1] && lodChoiceValue() == 3) {
         int pair;
         if (!valueFromUI(10, &pair)) return -2;
     }
@@ -249,7 +264,8 @@ static int exportProfileToFile(const wchar_t *path) {
     expCount = state.stagesOK ? snap.desiredTable[2] : 0;
     expActive = state.stagesOK ? snap.desiredTable[1] : 0;
     {
-        int n = _snprintf(buf + pos, sizeof(buf) - (size_t)pos, "RazerProfile 2\nStages %d %d\n", expCount, expActive);
+        int n = history ? _snprintf(buf+pos,sizeof(buf)-(size_t)pos,"MouseHistory 1 %d %04X\nStages %d %d\n",SUITE_PRODUCT,(unsigned)state.pid,expCount,expActive)
+                        : _snprintf(buf+pos,sizeof(buf)-(size_t)pos,"RazerProfile 2\nStages %d %d\n",expCount,expActive);
         if (n < 0 || n >= (int)(sizeof(buf) - (size_t)pos)) return 0;
         pos += n;
     }
@@ -268,10 +284,15 @@ static int exportProfileToFile(const wchar_t *path) {
     }
     for (i = 0; i < KEYS; i++) {
         if ((state.valid[i] || snap.changed[i]) && (i == 7 || state.value[i] >= 0 || snap.changed[i])) {
-            int val = (i == 1 && marks[1]) ? lodChoiceValue() : snap.changed[i] ? snap.desired[i] : state.value[i];
+            int val = (i == 1 && marks[1]) ? (history ? state.value[1] : lodChoiceValue()) : snap.changed[i] ? snap.desired[i] : state.value[i];
             int n;
-            if (i == 10 && (!state.valid[1] || lodChoiceValue() != 3)) continue;
+            if (i == 10 && (!state.valid[1] || (history ? state.value[1] : lodChoiceValue()) != 3)) continue;
+            /* A partial LOD pair or read-only placeholder cannot be restored. */
+            if (history && (i==1 || i==10) && (!state.valid[1] || (state.value[1]==3 && !state.valid[10]) ||
+                (i==10 && state.value[1]!=3))) continue;
+            if (history && (i==2 || i==5 || i==15 || i==16) && !selectValue(i,val,0)) continue;
             expSeen[i] = 1;
+            if (history && i==0 && state.rateStoredOK && state.rateStored>0) val=state.rateStored;
             expVals[i] = val;
             n = _snprintf(buf + pos, sizeof(buf) - (size_t)pos, "Setting %d %d\n", i, val);
             if (n < 0 || n >= (int)(sizeof(buf) - (size_t)pos)) return 0;
@@ -282,7 +303,7 @@ static int exportProfileToFile(const wchar_t *path) {
     for (i = 0; i < 4; i++) {
         int n;
         if (!state.threshOK[i]) continue;
-        expThSeen[i] = 1; expThVals[i] = pendingThresh[i];
+        expThSeen[i] = 1; expThVals[i] = (history ? state.thresh[i] : pendingThresh[i]);
         n = _snprintf(buf + pos, sizeof(buf) - (size_t)pos, "CurveThreshold %d %d\n", i, expThVals[i]);
         if (n < 0 || n >= (int)(sizeof(buf) - (size_t)pos)) return 0;
         pos += n;
@@ -291,8 +312,8 @@ static int exportProfileToFile(const wchar_t *path) {
         static const char hexDigits[] = "0123456789ABCDEF";
         expCurve250Seen = 1;
         for (i = 0; i < CURVE_POINTS; i++) {
-            if (!profileValidCurveFloat(pendingCurve[i])) return -1;
-            expCurve250[i] = pendingCurve[i];
+            if (!profileValidCurveFloat((history ? state.customCurve[i] : pendingCurve[i]))) return -1;
+            expCurve250[i] = (history ? state.customCurve[i] : pendingCurve[i]);
         }
         if (pos + 15 + CURVE_POINTS * 8 + 2 >= (int)sizeof(buf)) return 0;
         memcpy(buf + pos, "CustomCurve250 ", 15);
@@ -351,7 +372,7 @@ static int exportProfileToFile(const wchar_t *path) {
         ok = parseProfileFile(tmp, &chkVer, &chkCount, &chkActive, chkAxes, chkSeen, chkVals,
                               chkThSeen, chkThVals, &chkCurve250Seen, chkCurve250,
                               &chkNodesSeen, chkNodes, chkFamily) &&
-             chkVer == 2 && chkCount == expCount && chkActive == expActive &&
+             chkVer == (history ? 3 : 2) && chkCount == expCount && chkActive == expActive &&
              strcmp(chkFamily, expFamily) == 0;
         for (i = 0; ok && i < expCount; i++) {
             if (chkAxes[i][0] != stageValue(snap.desiredTable, i, 0) ||
@@ -367,7 +388,7 @@ static int exportProfileToFile(const wchar_t *path) {
                    (expCurve250Seen && memcmp(chkCurve250, expCurve250, sizeof expCurve250) != 0)))
             ok = 0;
     }
-    if (ok) ok = MoveFileExW(tmp, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) ? 1 : 0;
+    if (ok) ok = MoveFileExW(tmp, path, (history ? 0 : MOVEFILE_REPLACE_EXISTING) | MOVEFILE_WRITE_THROUGH) ? 1 : 0;
     if (!ok) DeleteFileW(tmp);
     return ok ? 1 : 0;
 }
@@ -376,6 +397,9 @@ static int isKnownPollingRate(int hz) {
     return hz == 125 || hz == 250 || hz == 500 || hz == 1000 ||
            hz == 2000 || hz == 4000 || hz == 8000;
 }
+
+
+static int exportProfileToFile(const wchar_t *path) { return writeProfile(path,0); }
 
 static int importProfileFromFile(const wchar_t *path, int *outSkippedHook, int *outSkippedOptional) {
     int i, j, ver = 0, count, active, axes[5][2], seen[KEYS], values[KEYS], skippedHook = 0, skippedOpt = 0;
@@ -447,6 +471,9 @@ static int importProfileFromFile(const wchar_t *path, int *outSkippedHook, int *
             seen[10] = 0; skippedOpt = 1; continue;
         }
         if (state.valid[i] && (i == 7 || values[i] >= 0) && values[i] == state.value[i]) continue;
+        if (ver==3 && (i==2 || i==5 || i==15 || i==16) && !selectValue(i,values[i],0)) {
+            seen[i]=0; skippedOpt=1; continue;
+        }
         if (!selectValue(i, values[i], 0)) {
             if (i == 0 && isKnownPollingRate(values[0])) {
                 seen[0] = 0; skippedOpt = 1; continue;
@@ -483,6 +510,12 @@ static int importProfileFromFile(const wchar_t *path, int *outSkippedHook, int *
         return 0;
     }
 
+    /* A profile with no usable polling field must not cancel an outstanding retry. */
+    if (seen[0]) {
+        ratePersistPending = ver==3 && state.isWireless && state.hasPollingV2Stored &&
+                             state.rateStoredOK && state.rateStored!=values[0];
+        ratePersistTarget = ratePersistPending ? values[0] : 0;
+    }
     clearChanges(); render(); rendering = 1;
     for (i = 0; i < KEYS; i++) if (seen[i]) {
         if (!state.valid[i] || values[i] != state.value[i]) selectValue(i, values[i], 1);

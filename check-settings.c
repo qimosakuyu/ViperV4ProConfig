@@ -1,3 +1,4 @@
+/* Derived integration: Qiye-Theideamaker & loannes, https://github.com/Qiye-Theideamaker/ViperV4Pro-OpenConfig | see LICENSE */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -868,6 +869,7 @@ int main(void) {
         rates[0] = 1; rates[1] = 1;
         CHECK(writeSetting(2, 4) && mockV4pFps == 0 && (mockV4pFlags & 0x08));
         CHECK(readFrameSync(&v4fs) && v4fs.supported && (v4fs.flags & FS_FLAG_ENABLE) && v4fs.pSpan == 0x5A);
+        CHECK(v4fs.v4PersistRead && v4fs.v4QualityRead && v4fs.v4DividersRead);
         CHECK(writeFrameSyncConfig(0, 18, 6, 0) && reg[24][0x40] == 0x00 && reg[24][0x46] == 0x00 && reg[6][0x53] == 0x01 && (mockV4pFlags & 0x18) == 0x18);
         CHECK(readFrameSync(&v4fs) && v4fs.supported && !(v4fs.flags & FS_FLAG_ENABLE));
         reg[24][0x40] = 0x41; reg[24][0x46] = 0x80;

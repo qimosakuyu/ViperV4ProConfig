@@ -84,6 +84,7 @@ typedef struct {
     unsigned int slotUs;
     unsigned int lastEdgeUs;
     unsigned int lastReadUs;
+    int v4PersistRead, v4QualityRead, v4DividersRead; /* local validity, not wire data */
 } FrameSyncInfo;
 
 static inline int frameSyncLocksFps(const FrameSyncInfo *fs) {

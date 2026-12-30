@@ -1,3 +1,4 @@
+# Viper V4 Pro integration: upstream co-authors Qiye-Theideamaker & loannes | https://github.com/Qiye-Theideamaker/ViperV4Pro-OpenConfig | Non-commercial; see LICENSE.
 [CmdletBinding()]
 param([string]$Compiler = 'gcc')
 

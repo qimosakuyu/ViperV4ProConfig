@@ -83,6 +83,8 @@ static Snapshot state;
 static Job job;
 static wchar_t selectedPath[512], synapseConflictProc[80];
 static int busy, online, zh, page, rendering, offline, closing, changePending, dialogOpen, synapseConflictTier;
+/* Set once at startup. Simulating an online UI must never start a real device worker. */
+static int noDeviceSession, blockedMockJob;
 static LONG activeGen;
 static volatile LONG doneGen;
 static int ratePersistPending, ratePersistTarget;
@@ -563,6 +565,7 @@ static void stopTiming(void);
 static void begin(enum Action a) {
     HANDLE thread;
     if (busy || offline) return;
+    if (noDeviceSession) { blockedMockJob = 1; return; }
     if (a == APPLY_CONFIG && job.changed[0]) {
         stopTiming(); KillTimer(root, 10);
         SetWindowTextW(ui(505), tr(L"Rate edit: start a new measurement.", L"回报率已编辑，请重新开始测速。"));
@@ -740,10 +743,12 @@ static void renderFrameSync(void) {
     int modeSel = 0;
     wchar_t tel[512];
     SendMessageW(ui(601), CB_RESETCONTENT, 0, 0);
+    SetWindowTextW(ui(604), state.spiGen3 ? tr(L"Apply & Save Flash",L"应用并存板载") : tr(L"Apply Frame Sync",L"应用帧同步"));
+    SetWindowTextW(ui(605), state.spiGen3 ? tr(L"Reset Settings",L"重置设置") : tr(L"Reset Stats",L"清空统计"));
     if (state.spiGen3) {
-        item(601, tr(L"Free Async (Unlocks 16K PLL)", L"自由异步高响应（解除 16K 锁相框）"));
+        item(601, tr(L"Free Async", L"自由异步"));
         item(601, tr(L"8K Hardware Lock (40-Pulse)", L"原厂 8K 锁相（40 拍稳健均衡）"));
-        item(601, tr(L"16K Crisp Lock (Hardware Max)", L"16K 极脆锁相（芯片锁相天花板）"));
+        item(601, tr(L"16K Lock Preset", L"16K 锁相预设"));
     } else {
         item(601, tr(L"Off (Restore Stock 07:42)", L"关闭（恢复原厂 07:42）"));
         item(601, tr(L"Auto 1K / 2K / 4K (8K Bypass)", L"开启 1K / 2K / 4K 自动（8K 旁路）"));
@@ -755,36 +760,36 @@ static void renderFrameSync(void) {
         choose(601, modeSel);
         SetWindowTextW(ui(602), L"-");
         SetWindowTextW(ui(603), L"-");
-        SetWindowTextW(ui(600), canWrite
-            ? tr(L"Viper V4 Pro Gen-3 Livehook detected (Credit: Qiye-Theideamaker & loannes). Saved to onboard Flash.",
-                 L"已检测到毒蝰 V4 Pro Gen-3 固件（原作者 Qiye-Theideamaker & loannes）。修改自动写入板载 Flash，Reset 按钮可恢复原厂基线。")
-            : tr(L"Viper V4 Pro Gen-3 Livehook detected (read-only mode).",
-                 L"已检测到毒蝰 V4 Pro Gen-3 固件（当前为只读模式）。"));
+        SetWindowTextW(ui(600), offline
+            ? tr(L"Simulation only. No hardware connected to this preview.", L"模拟数据。预览不连接设备，不写入板载设置。")
+            : (canWrite ? tr(L"Mode is a draft. Saving and resetting affect onboard settings, not firmware.",
+                              L"模式选择只是草稿。保存、重置影响板载设置，不是固件恢复。")
+                        : tr(L"Read-only mode.", L"当前只读。")));
         {
             V4pLiveClass lc;
-            int liveHz = state.valid[0] ? state.value[0] : 8000;
-            int needMig = state.fwOK && v4pPlanFirmwareMigration(state.fw[0], state.fw[1], state.fw[2], 1, 13, 0);
+            wchar_t quality[16], divs[48], persisted[116];
+            int liveHz = state.valid[0] ? state.value[0] : 0;
             v4pClassifyLiveRegs(state.fs.ftUs, state.fs.activeMode, state.fs.lockStreak, 0, 0, liveHz, &lc);
+            if(state.fs.v4QualityRead) formatArray(quality,L"0x%02X",(unsigned)state.fs.pNom);
+            else formatArray(quality,L"--");
+            if(state.fs.v4DividersRead) formatArray(divs,L"b0:0F=0x%02X   b0:10=0x%02X",(unsigned)state.fs.curP,(unsigned)state.fs.wantP);
+            else formatArray(divs,L"--");
+            if(state.fs.v4PersistRead && state.fs.slotUs)
+                formatArray(persisted,tr(L"Active   flags=0x%02X   FPS preset=%u", L"已启用   flags=0x%02X   独立帧率档=%u"),
+                            (unsigned)state.fs.targetMargin,(unsigned)state.fs.activeRate);
+            else formatArray(persisted,L"%ls", state.fs.v4PersistRead ? tr(L"Off", L"未启用") : tr(L"Unconfirmed", L"未确认"));
             formatArray(tel,
-                tr(L"Mode: %ls (%ls)   |   Sensor PID: 0x%02X   |   SQUAL: 0x%02X\n"
-                   L"Frame Sync Regs: b24:40=0x%02X   b24:41=0x%02X   b24:46=0x%02X\n"
-                   L"Divider Telemetry: b0:0F=0x%02X   b0:10=0x%02X\n"
-                   L"Onboard Flash (Block_A102): %ls   flags=0x%02X   fpsOverride=%u%ls\n"
-                   L"Credit: Qiye-Theideamaker/ViperV4Pro-OpenConfig (Non-Commercial)",
-                   L"锁相状态：%ls（%ls）   |   传感器 PID：0x%02X   |   SQUAL：0x%02X\n"
-                   L"帧同步寄存器：b24:40=0x%02X   b24:41=0x%02X   b24:46=0x%02X\n"
-                   L"分频遥测：b0:0F=0x%02X   b0:10=0x%02X\n"
-                   L"板载持久化 (Block_A102)：%ls   flags=0x%02X   独立帧率档=%u%ls\n"
-                   L"致敬开源原作者：Qiye-Theideamaker/ViperV4Pro-OpenConfig（非商用）"),
-                modeSel == 2 ? tr(L"LOCKED 16K", L"已锁相 16K") :
-                modeSel == 1 ? tr(L"LOCKED", L"已锁相") : tr(L"FREE ASYNC", L"自由异步"),
-                lc.healthy ? tr(L"HEALTHY", L"健康") : (lc.fsEnabled ? tr(L"RETRAIN", L"待重锁") : tr(L"ASYNC", L"异步")),
-                (unsigned)state.fs.pSpan, (unsigned)state.fs.pNom,
-                (unsigned)state.fs.ftUs, (unsigned)state.fs.activeMode, (unsigned)state.fs.lockStreak,
-                (unsigned)state.fs.curP, (unsigned)state.fs.wantP,
-                state.fs.slotUs ? tr(L"ACTIVE", L"已启用") : tr(L"OFF", L"未启用"),
-                (unsigned)state.fs.targetMargin, (unsigned)state.fs.activeRate,
-                needMig ? tr(L"  [FW Migration -> v1.13.00]", L"  [建议迁移至 v1.13.00]") : L"");
+                tr(L"Mode: %ls  |  Readback: %ls  |  Sensor ID: 0x%02X  |  SQUAL: %ls\n"
+                   L"Frame Sync: b24:40=0x%02X   b24:41=0x%02X   b24:46=0x%02X\n"
+                   L"Divider: %ls\nOnboard: %ls\nCredit: Qiye-Theideamaker & loannes (Non-Commercial)",
+                   L"当前模式：%ls  |  读回：%ls  |  传感器 ID：0x%02X  |  SQUAL：%ls\n"
+                   L"帧同步：b24:40=0x%02X   b24:41=0x%02X   b24:46=0x%02X\n"
+                   L"分频：%ls\n板载：%ls\n原作者：Qiye-Theideamaker & loannes（非商用）"),
+                modeSel == 2 ? L"16K" : modeSel == 1 ? L"8K" : tr(L"Async",L"异步"),
+                (state.fs.uncertain || liveHz<=0) ? tr(L"Unconfirmed",L"未确认") :
+                    lc.healthy ? tr(L"Match",L"匹配") : (lc.fsEnabled ? tr(L"Check lock",L"待核对") : tr(L"Async",L"异步")),
+                (unsigned)state.fs.pSpan,quality,(unsigned)state.fs.ftUs,
+                (unsigned)state.fs.activeMode,(unsigned)state.fs.lockStreak,divs,persisted);
             SetWindowTextW(ui(607), tel);
         }
     } else if (state.fs.supported) {
@@ -923,7 +928,7 @@ static void render(void) {
     {
         wchar_t wm[48];
         formatSubtleWatermark(wm, sizeof(wm) / sizeof(wm[0]), zh, state.auth.verified);
-        SetWindowTextW(ui(111), wm);
+        SetWindowTextW(ui(111), offline ? tr(L"qimosakuyu · Simulation",L"qimosakuyu · 模拟数据") : wm);
     }
     formatModelName(state.pid, model, sizeof(model) / sizeof(model[0]));
     if (online) {
@@ -1149,7 +1154,7 @@ static int valueFromUI(int k, int *v) {
     return 1;
 }
 
-static int collectInto(Job *dst) {
+static int collectDraft(Job *dst, int inspect) {
     int k, j, v, cpiDiff = 0, curActive = currentActiveStage(&state);
     int maxDpi = currentMaxDpi();
     int effectiveCount = state.hasDpiStages ? pendingCount : (pendingCount > 0 ? 1 : 0);
@@ -1212,7 +1217,8 @@ static int collectInto(Job *dst) {
         if (needsSensorHook(k) && (state.hook != 1 || !state.valid[k])) continue;
         if (k == 10 && lodChoiceValue() != 3) continue;
         if (k == 2 && !state.spiGen3 && frameSyncLocksFps(&state.fs)) {
-            marks[2] = 0; continue;
+            if (!inspect) marks[2] = 0;
+            continue;
         }
         if (k == 2 && choice(202) >= fpsPresetCountForState(&state)) {
             /* Custom/Unlisted placeholder is read-only; do not block other edits or export. */
@@ -1242,15 +1248,17 @@ static int collectInto(Job *dst) {
             dst->changed[k] = !state.valid[k] || v != state.value[k] || state.value[1] != 3;
     }
     {
-        int m = currentCurveMode(), tv;
-        if (online && state.threshOK[m] && threshDirty[m]) {
+        int m = currentCurveMode(), tv, localTh[4];
+        memcpy(localTh,pendingThresh,sizeof localTh);
+        if (online && m>=0 && m<4 && state.threshOK[m] && threshDirty[m]) {
             if (!number(218, 0, CURVE_MAX_THRESHOLD, &tv)) return 0;
-            pendingThresh[m] = tv;
+            localTh[m] = tv;
+            if (!inspect) pendingThresh[m] = tv;
         }
         for (m = 0; m < 4; m++) {
-            if (threshDirty[m] && state.threshOK[m] && pendingThresh[m] != state.thresh[m]) {
+            if (threshDirty[m] && state.threshOK[m] && localTh[m] != state.thresh[m]) {
                 dst->threshChanged[m] = 1;
-                dst->desiredThresh[m] = pendingThresh[m];
+                dst->desiredThresh[m] = localTh[m];
             }
         }
         if (curveDirty && state.customCurveOK) {
@@ -1261,6 +1269,7 @@ static int collectInto(Job *dst) {
     return 1;
 }
 
+static int collectInto(Job *dst) { return collectDraft(dst,0); }
 static int collect(void) { return collectInto(&job); }
 
 #include "curve.c"

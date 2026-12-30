@@ -820,10 +820,11 @@ static int v4pReadFrameSync(FrameSyncInfo *info)
     memset(info, 0, sizeof *info);
     if (!v4pSpiRead(0, 0x00, &pidReg) || !v4pSpiRead(24, 0x40, &b40) ||
         !v4pSpiRead(24, 0x41, &b41) || !v4pSpiRead(24, 0x46, &b46)) return 0;
-    v4pSpiRead(0, 0x07, &squal);
-    v4pSpiRead(0, 0x0F, &d0f);
-    v4pSpiRead(0, 0x10, &d10);
-    if (!v4pReadPersistStatus(&pAct, &pf, &pdz, &pla, &plb, &pfps, &pSt) && pSt != 5) return 0;
+    info->v4QualityRead = v4pSpiRead(0, 0x07, &squal);
+    info->v4DividersRead = v4pSpiRead(0, 0x0F, &d0f);
+    if (!v4pSpiRead(0, 0x10, &d10)) info->v4DividersRead = 0;
+    info->v4PersistRead = v4pReadPersistStatus(&pAct, &pf, &pdz, &pla, &plb, &pfps, &pSt);
+    if (!info->v4PersistRead && pSt != 5) return 0;
     {
         PollingState ps;
         V4pLiveClass cls;
