@@ -2,15 +2,19 @@
 
 > **上游共同作者 / Upstream co-authors: Qiye-Theideamaker & loannes** · [ViperV4Pro-OpenConfig](https://github.com/Qiye-Theideamaker/ViperV4Pro-OpenConfig) · [LICENSE 原文](https://github.com/Qiye-Theideamaker/ViperV4Pro-OpenConfig/blob/9545b5d84177ef7feb7268dc32ecc1583007fea2/LICENSE)。本仓保留上游许可原文，双署名依据[上游说明](https://github.com/Qiye-Theideamaker/ViperV4Pro-OpenConfig/blob/9545b5d84177ef7feb7268dc32ecc1583007fea2/README.md)。仅限非商用。
 
-> **LAB3：仅离线验证，未做真机验收。** 本次仅更新源码和文档，不替换已有 Release 附件。 / Offline checks only; no physical device testing or new binary release.
+**v1.1.2 · Windows x64** · [ViperV4ProConfig.exe](https://github.com/qimosakuyu/ViperV4ProConfig/releases/download/v1.1.2/ViperV4ProConfig.exe) · [SHA256SUMS.txt](https://github.com/qimosakuyu/ViperV4ProConfig/releases/download/v1.1.2/SHA256SUMS.txt) · [Release](https://github.com/qimosakuyu/ViperV4ProConfig/releases/tag/v1.1.2)
 
-> **毒蝰 V4 Pro 专用版 / V4 Pro specialist · LAB3 源码候选，非正式发行版** · [版本、校验与适用范围 / Verification](VERIFICATION.md)
+368,128 B · SHA-256: `aba86cd687cebd5b32d8185c84ddf1ef38338dd185d4849cf66c164fdfbfb0ad`
+
+PowerShell：`Get-FileHash .\ViperV4ProConfig.exe -Algorithm SHA256`，核对一致后再运行。仅离线验证，未做真机验收。 / Offline tests only; not hardware tested.
+
+> **毒蝰 V4 Pro 专用版 / V4 Pro specialist · v1.1.2 正式版** · [版本、校验与适用范围 / Verification](VERIFICATION.md)
 
 | 工具 / Tool | 适用范围 / Scope |
 |---|---|
-| [RazerConfig](https://github.com/qimosakuyu/RazerConfig) · RazerConfig.exe | 日常主力，按型号和连接方式选择支持项。 / Main for supported stock settings. |
-| [ViperConfig](https://github.com/qimosakuyu/ViperConfig) · ViperConfig.exe | 毒蝰 V3 Pro 专用。 / Viper V3 Pro specialist. |
-| [ViperV4ProConfig](https://github.com/qimosakuyu/ViperV4ProConfig) · ViperV4ProConfig.exe | 毒蝰 V4 Pro 专用（有线 00E5 / 接收器 00E6），不是炼狱蝰蛇 V4 Pro（00BE / 00BF）。 / Viper V4 Pro, not DeathAdder V4 Pro. |
+| [RazerConfig](https://github.com/qimosakuyu/RazerConfig/releases/latest) · RazerConfig.exe | 日常主力，按型号和连接方式选择支持项。 / Main for supported stock settings. |
+| [ViperConfig](https://github.com/qimosakuyu/ViperConfig/releases/latest) · ViperConfig.exe | 毒蝰 V3 Pro 专用。 / Viper V3 Pro specialist. |
+| [ViperV4ProConfig](https://github.com/qimosakuyu/ViperV4ProConfig/releases/latest) · ViperV4ProConfig.exe | 毒蝰 V4 Pro 专用（有线 00E5 / 接收器 00E6），不是炼狱蝰蛇 V4 Pro（00BE / 00BF）。 / Viper V4 Pro, not DeathAdder V4 Pro. |
 
 Windows x64。同一时间只运行一套。普通调参不用刷固件；DPI、回报率、LOD 和按键等支持情况以型号、连接方式和读取状态为准。 / Use one tool at a time. Supported stock settings do not require a firmware update.
 
@@ -23,7 +27,7 @@ Focus Pro 50K Gen-3 传感器映射、持久化和帧同步协议源自共同作
 Credit goes to upstream co-authors **Qiye-Theideamaker** and **loannes**. The upstream terms require attribution with the original repository link, non-commercial use, the same non-commercial and attribution restrictions for derivatives, and no unauthorized verbatim reposting. See the source license text.
 
 
-## 公开版本与离线记录 / Public builds and test records
+## 历史版本与离线记录 / Previous builds
 
 | 公开标签 / Published tag | 附件 / Asset | SHA-256 | 附带 SHA256SUMS.txt |
 |---|---|---|---|
@@ -31,17 +35,17 @@ Credit goes to upstream co-authors **Qiye-Theideamaker** and **loannes**. The up
 | [v1.1.2-rc2](https://github.com/qimosakuyu/ViperV4ProConfig/releases/tag/v1.1.2-rc2) | `ViperV4ProConfig.exe` · 330,752 B | `cf006ad1e3c0710d033f017b97698b2602ded86bdf5a42bcf07956724a60e61b` | 有 / Yes |
 
 - **v1.1.1**：历史发行说明有离线检查，但未列细分项数，本轮未重跑旧标签。
-- **v1.1.2-rc2**：公开预发：4561 项设置检查、191 项传输检查；[CI Gate #52047209270](https://github.com/qimosakuyu/ViperV4ProConfig/actions/runs/52047209270)。该版口径的回报率日志为 26 条 PASS。4562 项设置检查只对应本地 LAB3 及后续候选。
+- **v1.1.2-rc2**：公开预发：4561 项设置检查、191 项传输检查；[CI Gate #52047209270](https://github.com/qimosakuyu/ViperV4ProConfig/actions/runs/52047209270)。该版口径的回报率日志为 26 条 PASS。4562 项设置检查不属于该历史预发版。
 
 没有独立校验清单附件的标签，请直接核对 GitHub 公开附件摘要。摘要只对应各自标签的 EXE，不能用于本地重编，不代表真机已验收。 / Public asset digests identify the matching builds only.
 
-## LAB3 源码候选 / Source candidate
+## 使用说明 / Usage
 
 - `ViperV4ProConfig.exe --preview --zh` 或 `ViperV4ProConfig.exe --preview --en` 使用模拟数据，不访问物理 HID；直接双击不是离线预览。
 - F1 看读回状态；F2 看待应用差异、未确认保存值及覆盖范围；F3 只在预览中模拟缩放；Ctrl+Shift+D 会用诊断文字替换剪贴板。
 - `%LOCALAPPDATA%\MouseSuiteHistory` 保存同工具同 PID 的部分已读设置；不能确认的字段可能省略。导入只生成草稿，请先用 F2 核对。它不是完整键位备份、事务回滚或固件备份。
 - 预览或界面显示在线时，手动刷新可撤回待重试的回报率保存。若已显示离线，重连后按设备身份和回读结果处理。该行为仅在离线回归与桌面模拟中检查过。
-- LAB3 未发布正式附件。离线结果不是设备写入、断电保持或恢复验收。 / Local mock results are not hardware acceptance.
+- 离线结果不是设备写入、断电保持或恢复验收。 / Local mock results are not hardware acceptance.
 
 [发行说明校订稿，仅供审阅](RELEASE-candidates.md) · [草稿行为与验证边界](VERIFICATION.md)
 
