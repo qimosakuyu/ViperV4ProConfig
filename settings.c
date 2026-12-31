@@ -132,7 +132,9 @@ int writeStages(Byte previous[38], Byte desired[38])
         Byte req05[7] = {1, desired[4], desired[5], desired[6], desired[7], 0, 0};
         if (desired[2] != 1 || desired[1] != 1) return 0;
         if (memcmp(fresh + 3, desired + 3, 5) == 0) return 1;
-        if (!commandStatus(4, 0x05, req05, 7, out, NULL) || !readSingleDpi(fresh)) return 0;
+        /* Resolve a lost SET acknowledgement through a fresh DPI readback. */
+        (void)commandStatus(4, 0x05, req05, 7, out, NULL);
+        if (!readSingleDpi(fresh)) return 0;
         return fresh[2] == 1 && memcmp(fresh + 3, desired + 3, 5) == 0;
     }
     for (i = 0; i < desired[2]; ++i) {
@@ -142,8 +144,9 @@ int writeStages(Byte previous[38], Byte desired[38])
     size = 3 + 7 * desired[2];
     if (!memcmp(fresh, desired, size)) return 1;
     memcpy(req, desired, size);
-    if (!commandStatus(4, 6, req, stageLen == 38 ? 38 : 80, out, NULL) ||
-        !readStagesFixedLen(fresh, stageLen == 38 ? 38 : 80, NULL)) return 0;
+    /* A missing SET acknowledgement is ambiguous; resolve only by fresh readback. */
+    (void)commandStatus(4, 6, req, stageLen == 38 ? 38 : 80, out, NULL);
+    if (!readStagesFixedLen(fresh, stageLen == 38 ? 38 : 80, NULL)) return 0;
     if (fresh[0] != desired[0] || fresh[1] != desired[1] || fresh[2] != desired[2]) return 0;
     for (i = 0; i < desired[2]; ++i) {
         int o = 3 + 7 * i;
@@ -172,7 +175,8 @@ int writeActiveStage(int stage)
     if (!readActiveStage(&cur)) return 0;
     if (cur == stage) return 1;
     a[0] = (Byte)stage;
-    if (!commandStatus(4, 0x00, a, 1, out, NULL)) return 0;
+    /* Resolve a lost SET acknowledgement with a fresh active-stage readback. */
+    (void)commandStatus(4, 0x00, a, 1, out, NULL);
     return readActiveStage(&cur) && cur == stage;
 }
 
