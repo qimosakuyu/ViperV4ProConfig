@@ -19,6 +19,7 @@ static B rxSlotVer[8] = {1, 15, 9, 0, 1, 14, 0, 0};
 
 /* Multi-device mock flags */
 static int mockStatus = -1;
+static int mockDropStageAck = 0, mockDropActiveStageAck = 0;
 static int mockPollingV2 = 1;       /* 1 = supports 00:C0/00:40, 0 = status 5, 3 = status 3, 2 = status 2 zeroed */
 static int mockPollingV2Timeout = 0;/* 1 = 00:C0 fails with status 4; 2 = fails with status -1 (real I/O error) */
 static int mockFailStoredRateRead = 0;/* 1 = 00:C0 sel=1 fails with status 4; 2 = fails with status -1 */
@@ -183,7 +184,7 @@ int commandStatus(int cls, int cmd, B *a, int n, B out[80], int *outStatus) {
     if (cls == 4 && n == 1) {
         if (!mockDpiStages && (cmd == 0x80 || cmd == 0x00)) { st = 5; goto done; }
         if (cmd == 0x80) { st = 2; ok = 1; out[0] = activeStage; goto done; }
-        if (cmd == 0x00) { if (a[0] < 1 || a[0] > stages[2]) { st = 5; goto done; } ++writes; activeStage = a[0]; st = 2; ok = 1; goto done; }
+        if (cmd == 0x00) { if (a[0] < 1 || a[0] > stages[2]) { st = 5; goto done; } ++writes; activeStage = a[0]; if (mockDropActiveStageAck) { mockDropActiveStageAck = 0; st = 4; goto done; } st = 2; ok = 1; goto done; }
     }
     if (cls == 4 && n == 7 && (cmd == 0x85 || cmd == 0x05)) {
         if (cmd == 0x05) {
@@ -220,6 +221,7 @@ int commandStatus(int cls, int cmd, B *a, int n, B out[80], int *outStatus) {
                     stages[9 + 7 * i] = 0x34;
                 }
             }
+            if (mockDropStageAck) { mockDropStageAck = 0; st = 4; goto done; }
         } else if (cmd != 0x86) { st = 5; goto done; }
         st = 2; ok = 1;
         memcpy(out, stages, 38);
@@ -519,6 +521,7 @@ int main(void) {
     activeStage = 2; stages[1] = 5;
     CHECK(readActiveStage(&v) && v == 2 && readStages(prev) && prev[1] == 5);
     CHECK(writeActiveStage(3) && activeStage == 3 && stages[1] == 5 && readActiveStage(&v) && v == 3);
+    mockDropActiveStageAck = 1; CHECK(writeActiveStage(4) && activeStage == 4); CHECK(writeActiveStage(3));
     CHECK(!writeActiveStage(6));
     badCmd = 0x80; w = writes; CHECK(!writeActiveStage(2) && writes == w); badCmd = -1;
     activeStage = 1; stages[1] = 1;
@@ -636,6 +639,7 @@ int main(void) {
     d[11] = 0x03; d[12] = 0x20; d[13] = 0x03; d[14] = 0x20;
     d[15] = (B)(factoryStageCpi(1) >> 8); d[16] = (B)factoryStageCpi(1);
     CHECK(writeStages(prev, d) && stages[2] == 2 && stages[15] == 0x12 && stages[16] == 0x34);
+    CHECK(readStagesEx(prev, &hasStages)); memcpy(d, prev, 38); d[1] = 1; mockDropStageAck = 1; CHECK(writeStages(prev, d) && stages[1] == 1);
     mockZeroStageReserved = 1;
     CHECK(readStagesEx(prev, &hasStages));
     memcpy(d, prev, 38); d[4] = (35000 >> 8); d[5] = (35000 & 255);

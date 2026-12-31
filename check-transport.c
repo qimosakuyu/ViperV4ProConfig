@@ -111,6 +111,9 @@ static BOOLEAN WINAPI simulatedGet(HANDLE h, void *data, ULONG size) {
         r[1] = 2; r[6] = 0;
     } else if (reply == 26) {
         r[1] = 2; r[6] = 16; r[9] = 0xaa;
+    } else if (reply == 27) {
+        /* Status 0 for the entire first SET attempt, then ACK on the next attempt. */
+        r[1] = (packets == 1) ? 0 : 2;
     } else {
         r[1] = reply == 4 ? 4 : reply == 5 ? 5 : 2;
         if (reply == 0) { r[9] = 0xaa; r[12] = 0xfc; }
@@ -270,16 +273,18 @@ int main(void) {
             CHECK(!commandStatus(11, 0x86, spiw, 4, out, &st) && packets == 1 && st == -1);
         }
 
-        /* Standard Razer BUSY (status 1) on write retries via SetFeature re-send; BUSY -> TIMEOUT stops at 2 packets */
+        /* Ambiguous BUSY on SET is inconclusive: never resend; GET may safely retry. */
         activePid = 0x00B7; activeDev = lookupRazerDevice(0x00B7); activeTx = MOUSE_TX;
         {
             BYTE pargs[2] = {0, 1};
             packets = 0; reply = 18;
-            CHECK(commandStatus(0, 0x40, pargs, 2, out, &st) && packets == 2 && st == 2);
+            CHECK(!commandStatus(0, 0x40, pargs, 2, out, &st) && packets == 1 && st == 1);
             packets = 0; reply = 20;
-            CHECK(!commandStatus(0, 0x40, pargs, 2, out, &st) && packets == 2 && st == 4);
+            CHECK(!commandStatus(0, 0x40, pargs, 2, out, &st) && packets == 1 && st == 1);
             packets = 0; reply = 24;
             CHECK(!commandStatus(0, 0x40, pargs, 2, out, &st) && packets == 1 && st == -1);
+            packets = 0; reply = 18;
+            CHECK(commandStatus(0, 0x85, pargs, 2, out, &st) && packets == 2 && st == 2);
         }
 
         /* OpenRazer / DAV3 Pro 00:C0 len=1 reply preserves rate mask in out[1]; len=2 with r[6]=1 rejected as -2 */
@@ -519,6 +524,20 @@ int main(void) {
         activePid = 0x00C1; activeDev = lookupRazerDevice(0x00C1);
         packets = 0; reply = 92; CHECK(!commandStatus(2, 0x84, mapQ, 80, out, &st) && st == -2);
     }
+    /* Ambiguous status 0/1 must never trigger a duplicate SET; read-only GET may retry. */
+    {
+        BYTE arg[1] = {2};
+        activePid = 0x00E5; activeDev = lookupRazerDevice(0x00E5); activeTx = MOUSE_TX;
+        packets = 0; reply = 18;
+        CHECK(!commandStatus(0, 0x05, arg, 1, out, &st) && packets == 1 && st == 1);
+        packets = 0; reply = 27;
+        CHECK(!commandStatus(0, 0x05, arg, 1, out, &st) && packets == 1 && st == 0);
+        packets = 0; reply = 18;
+        CHECK(commandStatus(0, 0x85, arg, 1, out, &st) && packets == 2 && st == 2);
+        packets = 0; reply = 27;
+        CHECK(commandStatus(0, 0x85, arg, 1, out, &st) && packets == 2 && st == 2);
+    }
+
     /* R3_IO_ERR_CLASSIFY + R4_HANDLE_CLOSE + activePid==0 guard */
     {
         BOOLEAN (WINAPI *savedSet)(HANDLE, PVOID, ULONG) = api.set;
