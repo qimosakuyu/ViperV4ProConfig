@@ -180,6 +180,20 @@ int main(void) {
         CHECK(!commandStatus(11, 0x86, a, 4, out, &st) && packets == 2 && st == 4 && lastCommandStatus() == 4);
     }
 
+    /* 0xBB BUSY retry is not inferred for devices without source-confirmed protocol support. */
+    {
+        BYTE a[4] = {1, 13, 0x48, 0xfc};
+        int savedPid = activePid;
+        const RazerDeviceInfo *savedDev = activeDev;
+        activePid = 0x00C5;
+        activeDev = lookupRazerDevice(0x00C5);
+        activeTx = MOUSE_TX;
+        packets = 0; reply = 9;
+        CHECK(!commandStatus(11, 0x86, a, 4, out, &st) && packets == 1 && st == 3);
+        activePid = savedPid;
+        activeDev = savedDev;
+    }
+
     deviceCount = 2; discoveredPids[0] = 0xc1; discoveredPids[1] = 0xc0;
     CHECK(!discoveredPid(-1) && !discoveredPid(2) && discoveredPid(0) == 0xc1 && discoveredPid(1) == 0xc0);
 
