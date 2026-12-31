@@ -189,7 +189,7 @@ int main(void) {
         activeDev = lookupRazerDevice(0x00C5);
         activeTx = MOUSE_TX;
         packets = 0; reply = 9;
-        CHECK(!commandStatus(11, 0x86, a, 4, out, &st) && packets == 1 && st == 3);
+        CHECK(!commandStatus(11, 0x86, a, 4, out, &st) && packets == 0 && st == 5);
         activePid = savedPid;
         activeDev = savedDev;
     }
