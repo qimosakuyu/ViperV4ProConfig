@@ -273,16 +273,18 @@ int main(void) {
             CHECK(!commandStatus(11, 0x86, spiw, 4, out, &st) && packets == 1 && st == -1);
         }
 
-        /* Standard Razer BUSY (status 1) on write retries via SetFeature re-send; BUSY -> TIMEOUT stops at 2 packets */
+        /* Ambiguous BUSY on SET is inconclusive: never resend; GET may safely retry. */
         activePid = 0x00B7; activeDev = lookupRazerDevice(0x00B7); activeTx = MOUSE_TX;
         {
             BYTE pargs[2] = {0, 1};
             packets = 0; reply = 18;
-            CHECK(commandStatus(0, 0x40, pargs, 2, out, &st) && packets == 2 && st == 2);
+            CHECK(!commandStatus(0, 0x40, pargs, 2, out, &st) && packets == 1 && st == 1);
             packets = 0; reply = 20;
-            CHECK(!commandStatus(0, 0x40, pargs, 2, out, &st) && packets == 2 && st == 4);
+            CHECK(!commandStatus(0, 0x40, pargs, 2, out, &st) && packets == 1 && st == 1);
             packets = 0; reply = 24;
             CHECK(!commandStatus(0, 0x40, pargs, 2, out, &st) && packets == 1 && st == -1);
+            packets = 0; reply = 18;
+            CHECK(commandStatus(0, 0x85, pargs, 2, out, &st) && packets == 2 && st == 2);
         }
 
         /* OpenRazer / DAV3 Pro 00:C0 len=1 reply preserves rate mask in out[1]; len=2 with r[6]=1 rejected as -2 */
