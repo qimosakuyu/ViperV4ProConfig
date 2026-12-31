@@ -472,9 +472,12 @@ static int exchangeChecked(HANDLE h, int txid, int cls, int cmd, const BYTE *arg
                 attemptStatus = r[1];
                 if (replyStatus) *replyStatus = r[1];
             }
-            if (matched && cls == 0x0b && cmd == 0x86 &&
-                r[1] == 3 && r[9] == 0xbb) {
-                /* Only treat 0B:86 0xBB as retryable BUSY when declared length is valid (4..80). */
+            if (matched && activePid == 0x00C1 &&
+                devHasCap(findKnownRazerDevice(activePid), DEV_SPI_ALLOW) &&
+                cls == 0x0b && cmd == 0x86 && r[1] == 3 && r[9] == 0xbb) {
+                /* Viper V3 Pro Wireless (00C1) v1.15.09 is the only source-confirmed
+                   0B:86 status=3 / out[0]=0xBB sensor BUSY retry path. */
+
                 if (r[6] < 4 || r[6] > ARG_BYTES) {
                     if (replyStatus) *replyStatus = ST_IO_ERROR;
                     return 0;
@@ -529,9 +532,9 @@ static int exchangeChecked(HANDLE h, int txid, int cls, int cmd, const BYTE *arg
         if (!lastMatched && replyStatus) *replyStatus = ST_IO_ERROR;
         /* Status 0 may be an in-flight echoed frame; status 1 may be BUSY, but neither proves a SET was not executed.
            Retry these ambiguous statuses only for read-only requests. A write returns its status for upper-layer readback.
-           The explicit 0B:86 status=3 / 0xBB response above remains the only retryable sensor-write BUSY proof. */
+           The Viper V3 Pro Wireless (00C1) 0B:86 status=3 / 0xBB response above is the only source-confirmed retryable sensor-write BUSY proof. */
         if (readOnly && lastMatched && (attemptStatus == 1 || attemptStatus == 0) && !(cls == 0x0b && cmd == 0x86)) busyReply = 1;
-        /* For 0B:86 sensor writes, never retry unless explicit 0xBB BUSY was returned inside the poll loop. */
+        /* For all other 0B:86 sensor writes, never retry; only the source-confirmed 00C1 0xBB BUSY path may retry. */
         if (dockBound) break; /* Do not resend to a potentially different peer. */
         if (busyReply) continue;
         if (!readOnly) break;
