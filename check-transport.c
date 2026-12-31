@@ -280,7 +280,8 @@ int main(void) {
         packets = 0; reply = 16;
         CHECK(!mouseVersion(out) && lastCommandStatus() == -1);
 
-        /* Malformed 0B:86 BUSY (r[6]=1) aborts immediately without retry (packets==1, status==-1) */
+        /* Malformed 0B:86 BUSY (r[6]=1) on source-confirmed wireless PID 00C1 aborts immediately. */
+        activePid = 0x00C1; activeDev = lookupRazerDevice(0x00C1); activeTx = MOUSE_TX;
         packets = 0; reply = 17;
         {
             BYTE spiw[4] = {1, 0, 0x40, 0x83};
