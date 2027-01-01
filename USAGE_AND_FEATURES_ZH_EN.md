@@ -1,6 +1,6 @@
 # ViperV4ProConfig 毒蝰 V4 Pro 独立纯 C 轻量驱动
 
-> **毒蝰 V4 Pro 专用版 / Viper V4 Pro specialist · v1.1.2 正式版** · [版本、校验与适用范围 / Verification](VERIFICATION.md)
+> **毒蝰 V4 Pro 专用版 / Viper V4 Pro specialist · v1.1.3 正式版** · [版本、校验与适用范围 / Verification](VERIFICATION.md)
 > 基于 [Qiye-Theideamaker & loannes 的 ViperV4Pro-OpenConfig](https://github.com/Qiye-Theideamaker/ViperV4Pro-OpenConfig)。保留原署名与非商业、禁止原样转载等许可限制，见 LICENSE。
 
 > ViperV4ProConfig — Standalone Pure-C Win32 Driver for Razer Viper V4 Pro

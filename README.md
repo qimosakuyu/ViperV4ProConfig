@@ -7,13 +7,13 @@
 > [完整风险和责任边界 / Read before use](DISCLAIMER.md) · [许可 / License](LICENSE) · [反馈 / Issues](https://github.com/qimosakuyu/ViperV4ProConfig/issues)
 > Unofficial Windows configuration tool. Settings may be lost or impair input. Offline checks only; no hardware validation.
 
-**v1.1.2 · Windows x64** · [ViperV4ProConfig.exe](https://github.com/qimosakuyu/ViperV4ProConfig/releases/download/v1.1.2/ViperV4ProConfig.exe) · [SHA256SUMS.txt](https://github.com/qimosakuyu/ViperV4ProConfig/releases/download/v1.1.2/SHA256SUMS.txt) · [Release](https://github.com/qimosakuyu/ViperV4ProConfig/releases/tag/v1.1.2)
+**v1.1.3 · Windows x64** · [ViperV4ProConfig.exe](https://github.com/qimosakuyu/ViperV4ProConfig/releases/download/v1.1.3/ViperV4ProConfig.exe) · [SHA256SUMS.txt](https://github.com/qimosakuyu/ViperV4ProConfig/releases/download/v1.1.3/SHA256SUMS.txt) · [Release](https://github.com/qimosakuyu/ViperV4ProConfig/releases/tag/v1.1.3)
 
-368,128 B · SHA-256: `aba86cd687cebd5b32d8185c84ddf1ef38338dd185d4849cf66c164fdfbfb0ad`
+371,712 B · SHA-256: `e633397ca6d56c580597ae0f9f0f49301ded57a0c04838c576e444f2ae243ce5`
 
 PowerShell：`Get-FileHash .\ViperV4ProConfig.exe -Algorithm SHA256`，核对一致后再运行。仅离线验证，未做真机验收。 / Offline tests only; not hardware tested.
 
-> **毒蝰 V4 Pro 专用版 / V4 Pro specialist · v1.1.2 正式版** · [版本、校验与适用范围 / Verification](VERIFICATION.md)
+> **毒蝰 V4 Pro 专用版 / V4 Pro specialist · v1.1.3 正式版** · [版本、校验与适用范围 / Verification](VERIFICATION.md)
 
 | 工具 / Tool | 适用范围 / Scope |
 |---|---|
@@ -38,6 +38,7 @@ Credit goes to upstream co-authors **Qiye-Theideamaker** and **loannes**. The up
 |---|---|---|---|
 | [v1.1.1](https://github.com/qimosakuyu/ViperV4ProConfig/releases/tag/v1.1.1) | `ViperV4ProConfig.exe` · 242,688 B | `1c5c5231a54a77b69ccbefce0592ecec957ef214b7ec0f1ef22b569b97d837f6` | 无 / No |
 | [v1.1.2-rc2](https://github.com/qimosakuyu/ViperV4ProConfig/releases/tag/v1.1.2-rc2) | `ViperV4ProConfig.exe` · 330,752 B | `cf006ad1e3c0710d033f017b97698b2602ded86bdf5a42bcf07956724a60e61b` | 有 / Yes |
+| [v1.1.2](https://github.com/qimosakuyu/ViperV4ProConfig/releases/tag/v1.1.2) | `ViperV4ProConfig.exe` · 368,128 B | `aba86cd687cebd5b32d8185c84ddf1ef38338dd185d4849cf66c164fdfbfb0ad` | 有 / Yes |
 
 - **v1.1.1**：历史发行说明有离线检查，但未列细分项数，本轮未重跑旧标签。
 - **v1.1.2-rc2**：公开预发：4561 项设置检查、191 项传输检查；[CI Gate #52047209270](https://github.com/qimosakuyu/ViperV4ProConfig/actions/runs/52047209270)。该版口径的回报率日志为 26 条 PASS。4562 项设置检查不属于该历史预发版。

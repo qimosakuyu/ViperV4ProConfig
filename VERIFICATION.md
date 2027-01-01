@@ -2,9 +2,9 @@
 
 基于 [Qiye-Theideamaker & loannes 的 ViperV4Pro-OpenConfig](https://github.com/Qiye-Theideamaker/ViperV4Pro-OpenConfig)。保留原署名与非商业、禁止原样转载等许可限制，见 LICENSE。
 
-**v1.1.2 · Windows x64** · [ViperV4ProConfig.exe](https://github.com/qimosakuyu/ViperV4ProConfig/releases/download/v1.1.2/ViperV4ProConfig.exe) · [SHA256SUMS.txt](https://github.com/qimosakuyu/ViperV4ProConfig/releases/download/v1.1.2/SHA256SUMS.txt) · [Release](https://github.com/qimosakuyu/ViperV4ProConfig/releases/tag/v1.1.2)
+**v1.1.3 · Windows x64** · [ViperV4ProConfig.exe](https://github.com/qimosakuyu/ViperV4ProConfig/releases/download/v1.1.3/ViperV4ProConfig.exe) · [SHA256SUMS.txt](https://github.com/qimosakuyu/ViperV4ProConfig/releases/download/v1.1.3/SHA256SUMS.txt) · [Release](https://github.com/qimosakuyu/ViperV4ProConfig/releases/tag/v1.1.3)
 
-368,128 B · SHA-256: `aba86cd687cebd5b32d8185c84ddf1ef38338dd185d4849cf66c164fdfbfb0ad`
+371,712 B · SHA-256: `e633397ca6d56c580597ae0f9f0f49301ded57a0c04838c576e444f2ae243ce5`
 
 PowerShell：`Get-FileHash .\ViperV4ProConfig.exe -Algorithm SHA256`，核对一致后再运行。仅离线验证，未做真机验收。 / Offline tests only; not hardware tested.
 
@@ -18,6 +18,7 @@ PowerShell：`Get-FileHash .\ViperV4ProConfig.exe -Algorithm SHA256`，核对一
 ## 历史文件 / GitHub release digests
 
 - [v1.1.1](https://github.com/qimosakuyu/ViperV4ProConfig/releases/tag/v1.1.1) · ViperV4ProConfig.exe · `sha256:1c5c5231a54a77b69ccbefce0592ecec957ef214b7ec0f1ef22b569b97d837f6`
+- [v1.1.2](https://github.com/qimosakuyu/ViperV4ProConfig/releases/tag/v1.1.2) · ViperV4ProConfig.exe · `sha256:aba86cd687cebd5b32d8185c84ddf1ef38338dd185d4849cf66c164fdfbfb0ad`
 - [v1.1.2-rc2](https://github.com/qimosakuyu/ViperV4ProConfig/releases/tag/v1.1.2-rc2) · ViperV4ProConfig.exe · `sha256:cf006ad1e3c0710d033f017b97698b2602ded86bdf5a42bcf07956724a60e61b`
 
 以上校验值只对应各自标签下的 EXE，不适用于本次正式版或本地重编文件。

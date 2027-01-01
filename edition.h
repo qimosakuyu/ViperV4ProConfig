@@ -1,5 +1,5 @@
 /* Derived integration: Qiye-Theideamaker & loannes, https://github.com/Qiye-Theideamaker/ViperV4Pro-OpenConfig | see LICENSE */
-#define SUITE_RELEASE L"v1.1.2"
+#define SUITE_RELEASE L"v1.1.3"
 #if SUITE_PRODUCT == 1
 #define SUITE_NAME L"RazerConfig-" SUITE_RELEASE
 #define SUITE_ROLE tr(L"Main | Everyday settings", L"主力版 · 日常调参")
