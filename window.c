@@ -335,6 +335,7 @@ static void fakeDevice(int forSelftest) {
     state.rxOK = 1; state.rx[0] = 1; state.rx[1] = 14; state.rx[2] = 0; state.rx[79] = 1;
     state.rxSlotVerOK = 1; state.rxSlotVer[0] = 1; state.rxSlotVer[1] = 15; state.rxSlotVer[2] = 9;
     state.hook = 1; state.stagesOK = state.fwOK = online = 1;
+    state.usbSpeed = USB_SPEED_HIGH;
     state.activeStage = 2; state.activeStageOK = 1;
     state.rateStored = 1000; state.rateStoredOK = 1;
     state.table[0] = 1; state.table[1] = 2; state.table[2] = 5;
@@ -364,6 +365,9 @@ static const wchar_t *connectionStatus(int wirelessNoReply) {
         if (!offline && !findKnownRazerDevice(state.pid))
             return tr(L"Read-only mode (unknown PID). Settings can be viewed and exported, but writes are disabled.",
                       L"只读模式（未收录型号，仅查看与导出，已禁用写入）。");
+        if (isUsbSpeedDegraded(&state))
+            return tr(L"USB 1.1 Full-Speed detected (max 1000 Hz; 2K/4K/8K unavailable and readback may misreport). Replug into a rear motherboard USB port.",
+                      L"当前处于 USB 1.1 降速模式，最高仅支持 1000 Hz（2K/4K/8K 不可用且回读可能虚高），请改插主板背面原生 USB 口重插。");
         if (state.hook == 0)
             return tr(L"Stock-compatible mode. Native settings available; sensor extension unavailable.",
                       L"原厂兼容模式：原生设置可用，高级寄存器项已停用。");
@@ -884,6 +888,9 @@ static void done(void) {
             else if (rollbackWarn)
                 formatArray(msg, tr(L"%d confirmed. Partial register rollback unconfirmed; refresh to verify.",
                                     L"已确认 %d 项。部分寄存器回滚未确认，请刷新核对。"), job.applied);
+            else if (job.changed[0] && !job.succeeded[0] && isUsbSpeedDegraded(&state))
+                formatArray(msg, tr(L"%d Hz not confirmed: USB 1.1 Full-Speed detected (1000 Hz max). Replug into a rear motherboard USB port.",
+                                    L"未确认切到 %d Hz：当前处于 USB 1.1 降速模式（上限 1000 Hz），请改插主板背面原生 USB 口重插。"), job.desired[0]);
             else if (job.changed[0] && !job.succeeded[0])
                 formatArray(msg, tr(L"%d Hz not confirmed. Check readback below; the selection is a draft.",
                                     L"未确认切到 %d Hz。请核对下方回读，下拉框保留的是草稿。"), job.desired[0]);

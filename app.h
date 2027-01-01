@@ -11,7 +11,14 @@
 int discover(void);
 int bindDevice(int index);
 int activeMouseOnline(void);
+#define USB_SPEED_UNKNOWN (-1)
+#define USB_SPEED_LOW     0
+#define USB_SPEED_FULL    1
+#define USB_SPEED_HIGH    2
+#define USB_SPEED_SUPER   3
+
 int connectedPid(void);
+int connectedUsbSpeed(void);
 int startRateTrace(void);
 void traceRateSample(int pid, int configured, int hz, int intervals);
 int discoveredPid(int index);
